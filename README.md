@@ -1,2 +1,31 @@
 # Foundations_of_AI_Project
 Adaptive opponent modeling and decision-making in Leduc Hold'em
+
+## Evaluation: adaptive vs fixed agent
+
+```
+pip install -r requirements.txt
+cd decision_policy
+python evaluate.py                        # 2000 hands x 5 seeds per matchup (~20 s)
+python evaluate.py --hands 500 --seeds 3  # quicker
+```
+
+Compares the adaptive agent (decision policy + opponent model) with the
+fixed-strategy baseline (same policy, estimates never updated) against
+aggressive, conservative and random opponents, and against opponents that
+switch strategy (once halfway, or every `--period` hands). Both agents play
+the same deals, so differences are paired. Everything is written to `results/`:
+
+| File | Contents |
+|---|---|
+| `tables.md` | Tables 1-3 in Markdown, ready for the report |
+| `summary.csv` | Payoff per hand by opponent, 95% CI, adaptive − fixed |
+| `switching.csv` | Payoff before / just after / settled after each strategy switch |
+| `actions.csv` | How often each agent folds, checks, calls and raises |
+| `fig1_payoff_by_opponent.png` | Payoff per opponent type, plus the paired difference |
+| `fig2_learning_curves.png` | Rolling payoff over the match vs the fixed opponents |
+| `fig3_strategy_switching.png` | Rolling payoff around strategy switches |
+| `fig4_model_tracking.png` | Opponent-model estimates vs the opponent's real behaviour |
+
+To evaluate the Bayesian opponent model instead of the placeholder, set
+`MODEL` at the top of `decision_policy/evaluate.py`.

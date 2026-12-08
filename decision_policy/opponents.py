@@ -6,6 +6,8 @@ benchmark for the adaptive agent:
   AggressiveAgent   : raises most hands (lots of bluffs), rarely folds
   ConservativeAgent : raises only strong hands, folds weak hands to a bet
   RandomAgent       : picks uniformly among the legal actions
+Plus SwitchingAgent, which changes between scripted strategies every `period`
+hands, to test how quickly the adaptive agent notices a change of strategy.
 All of them use raw action strings (use_raw = True) and only pick legal actions.
 """
 import numpy as np
@@ -88,3 +90,27 @@ class RandomAgent(ScriptedAgent):
 
     def act(self, raw_obs, legal):
         return str(self.rng.choice(legal))
+
+
+class SwitchingAgent(ScriptedAgent):
+    """
+    Plays phases[0] for `period` hands, then phases[1], and so on (cycling).
+    The game loop must call start_hand() once before every hand, because an
+    agent cannot always tell from its own turns when a new hand begins (it may
+    never act in a hand where the other player folds first).
+    """
+    name = "switching"
+
+    def __init__(self, phases, period):
+        super().__init__()
+        self.phases, self.period, self.hands_started = list(phases), period, 0
+
+    def start_hand(self):
+        self.hands_started += 1
+
+    @property
+    def current(self):
+        return self.phases[((self.hands_started - 1) // self.period) % len(self.phases)]
+
+    def act(self, raw_obs, legal):
+        return self.current.act(raw_obs, legal)
