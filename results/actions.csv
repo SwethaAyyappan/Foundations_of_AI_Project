@@ -1,0 +1,13 @@
+opponent,agent,fold_pct,check_pct,call_pct,raise_pct
+aggressive,fixed,30.6023,9.9622,27.8878,31.5477
+aggressive,adaptive,16.7347,6.6818,45.2726,31.3109
+conservative,fixed,18.5281,26.1534,16.6048,38.7137
+conservative,adaptive,18.9926,21.7139,21.4954,37.798
+random,fixed,18.2235,17.8323,23.8619,40.0823
+random,adaptive,16.7297,17.7972,22.4189,43.0542
+aggressive->conservative,fixed,25.5185,16.6545,23.1579,34.6691
+aggressive->conservative,adaptive,15.571,12.5398,38.4738,33.4154
+conservative->aggressive,fixed,25.3589,16.8487,23.3042,34.4881
+conservative->aggressive,adaptive,24.4222,14.2179,29.6636,31.6962
+periodic (every 250),fixed,25.5301,16.5685,23.1751,34.7262
+periodic (every 250),adaptive,20.1593,14.1867,34.0343,31.6196
