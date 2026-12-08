@@ -4,6 +4,8 @@ baseline in Leduc Hold'em (RLCard).
 
 Matchups
   aggressive, conservative, random      : fixed scripted opponents
+  calling_station, maniac               : extreme fixed opponents
+  random_profile                        : one of the five profiles, picked at random per seed
   aggressive->conservative              : switches strategy once, halfway through
   conservative->aggressive              : switches strategy once, halfway through
   periodic switching                    : alternates the two every `period` hands
@@ -42,7 +44,8 @@ import numpy as np
 import rlcard
 
 from decision_policy import AdaptivePolicyAgent, get_probs, label_actions
-from opponents import AggressiveAgent, ConservativeAgent, RandomAgent, SwitchingAgent
+from opponents import (AggressiveAgent, CallingStation, ConservativeAgent, ManiacAgent,
+                       RandomAgent, RandomProfileAgent, SwitchingAgent)
 from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
 
 MODEL = PlaceholderModel                     # swap in the Bayesian model here
@@ -61,6 +64,9 @@ def matchups(n_hands, period):
         "aggressive": (lambda s: AggressiveAgent(seed=s), []),
         "conservative": (lambda s: ConservativeAgent(seed=s), []),
         "random": (lambda s: RandomAgent(seed=s), []),
+        "calling_station": (lambda s: CallingStation(seed=s), []),
+        "maniac": (lambda s: ManiacAgent(seed=s), []),
+        "random_profile": (lambda s: RandomProfileAgent(seed=s), []),
         "aggressive->conservative": (
             lambda s: SwitchingAgent([AggressiveAgent(seed=s), ConservativeAgent(seed=s)], half), [half]),
         "conservative->aggressive": (
@@ -71,7 +77,7 @@ def matchups(n_hands, period):
     }
 
 
-FIXED_OPPONENTS = ("aggressive", "conservative", "random")
+FIXED_OPPONENTS = ("aggressive", "conservative", "random", "calling_station", "maniac", "random_profile")
 
 
 # ---------------- game loop with per-hand logging ----------------
@@ -326,8 +332,12 @@ def plot_bars(summary, path):
 
 
 def plot_learning(results, names, path, window):
-    fig, axes = plt.subplots(1, len(names), figsize=(5 * len(names), 4), sharey=True)
-    for ax, name in zip(np.atleast_1d(axes), names):
+    cols = min(3, len(names))
+    rows = int(np.ceil(len(names) / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(5 * cols, 3.8 * rows), sharey=True, squeeze=False)
+    for ax in axes.flat[len(names):]:
+        ax.set_visible(False)
+    for ax, name in zip(axes.flat, names):
         for agent_name in AGENTS:
             m, se = mean_band([rolling(l["payoff"], window) for l in results[name][agent_name]])
             hands = np.arange(1, len(m) + 1)
@@ -337,8 +347,9 @@ def plot_learning(results, names, path, window):
         ax.set_title(f"vs {name}")
         ax.set_xlabel("Hand")
         ax.grid(alpha=0.3)
-    np.atleast_1d(axes)[0].set_ylabel(f"Payoff per hand ({window}-hand rolling mean)")
-    np.atleast_1d(axes)[0].legend()
+    for row in axes:
+        row[0].set_ylabel(f"Payoff ({window}-hand mean)")
+    axes[0, 0].legend()
     fig.suptitle("Learning curves against fixed opponents (shaded: ±1 SE over seeds)")
     fig.tight_layout()
     fig.savefig(path, dpi=150)

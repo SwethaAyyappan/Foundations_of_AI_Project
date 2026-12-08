@@ -6,6 +6,9 @@ benchmark for the adaptive agent:
   AggressiveAgent   : raises most hands (lots of bluffs), rarely folds
   ConservativeAgent : raises only strong hands, folds weak hands to a bet
   RandomAgent       : picks uniformly among the legal actions
+  CallingStation    : almost never folds or raises, just calls and checks
+  ManiacAgent       : raises whenever it can, whatever its cards
+  RandomProfileAgent: picks one of the scripted profiles at random per match
 Plus SwitchingAgent, which changes between scripted strategies every `period`
 hands, to test how quickly the adaptive agent notices a change of strategy.
 All of them use raw action strings (use_raw = True) and only pick legal actions.
@@ -90,6 +93,55 @@ class RandomAgent(ScriptedAgent):
 
     def act(self, raw_obs, legal):
         return str(self.rng.choice(legal))
+
+
+class CallingStation(ScriptedAgent):
+    """Calls or checks nearly every time; raises only strong hands, rarely."""
+    name = "calling_station"
+
+    def __init__(self, seed=None, raise_rate=0.1):
+        super().__init__(seed)
+        self.raise_rate = raise_rate
+
+    def act(self, raw_obs, legal):
+        if hand_strength(raw_obs) == 2 and self.rng.random() < self.raise_rate:
+            return choose(legal, "raise", "call", "check")
+        return choose(legal, "call", "check")
+
+
+class ManiacAgent(ScriptedAgent):
+    """Raises whenever raising is legal, otherwise calls. Never folds."""
+    name = "maniac"
+
+    def act(self, raw_obs, legal):
+        return choose(legal, "raise", "call", "check")
+
+
+PROFILES = {
+    "aggressive": AggressiveAgent,
+    "conservative": ConservativeAgent,
+    "random": RandomAgent,
+    "calling_station": CallingStation,
+    "maniac": ManiacAgent,
+}
+
+
+class RandomProfileAgent(ScriptedAgent):
+    """
+    Picks one scripted profile at random when it is created and plays it for
+    the whole match, so the agent has to work out which profile it is facing.
+    The chosen profile is in .profile (useful for checking results).
+    """
+    name = "random_profile"
+
+    def __init__(self, seed=None, profiles=None):
+        super().__init__(seed)
+        names = sorted(profiles or PROFILES)
+        self.profile = str(self.rng.choice(names))
+        self.inner = PROFILES[self.profile](seed=seed)
+
+    def act(self, raw_obs, legal):
+        return self.inner.act(raw_obs, legal)
 
 
 class SwitchingAgent(ScriptedAgent):

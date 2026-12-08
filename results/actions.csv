@@ -5,6 +5,12 @@ conservative,fixed,18.4906,25.8674,16.4737,39.1682
 conservative,adaptive,18.7013,21.6085,21.6428,38.0473
 random,fixed,17.9265,18.3345,23.5823,40.1568
 random,adaptive,16.5399,16.8101,22.5324,44.1175
+calling_station,fixed,1.947,46.4672,9.1128,42.473
+calling_station,adaptive,2.2679,34.5857,15.2047,47.9417
+maniac,fixed,35.331,3.159,30.6818,30.8282
+maniac,adaptive,18.2534,0.0839,45.0765,36.5861
+random_profile,fixed,25.9112,13.5991,24.9725,35.5172
+random_profile,adaptive,17.6333,9.8625,34.4235,38.0806
 aggressive->conservative,fixed,25.4396,16.7248,23.0544,34.7813
 aggressive->conservative,adaptive,15.9394,12.8244,37.9311,33.3051
 conservative->aggressive,fixed,25.4715,16.5289,23.0859,34.9138
