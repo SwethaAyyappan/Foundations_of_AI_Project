@@ -26,6 +26,13 @@ the same deals, so differences are paired. Everything is written to `results/`:
 | `fig2_learning_curves.png` | Rolling payoff over the match vs the fixed opponents |
 | `fig3_strategy_switching.png` | Rolling payoff around strategy switches |
 | `fig4_model_tracking.png` | Opponent-model estimates vs the opponent's real behaviour |
+| `fig5_decay_sweep.png`, `decay_sweep.csv` | Payoff for each decay value (only with `--decay-sweep`) |
 
-To evaluate the Bayesian opponent model instead of the placeholder, set
-`MODEL` at the top of `decision_policy/evaluate.py`.
+By default the adaptive agent uses the team's Bayesian opponent model
+(`opponent_model/opponent_model.py`, Laplace smoothing + recency decay):
+
+```
+python evaluate.py --decay 0.98            # choose how fast old observations fade
+python evaluate.py --model placeholder     # simple counting model, for comparison
+python evaluate.py --decay-sweep           # compare decay values (fig5, Table 4)
+```
