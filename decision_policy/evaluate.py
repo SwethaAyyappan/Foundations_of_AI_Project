@@ -37,6 +37,12 @@ Opponent models (--model)
                 betting context when the opponent's recent actions clearly differ.
   placeholder : the simple counting model from run_games.py, which never forgets.
 
+Raise trust (--trust)
+  auto  : the agent learns from showdowns how much the opponent's raises mean
+          (opponent_model/raise_honesty.py) and sets the policy's range_trust
+          from that before every decision. This is the default.
+  fixed : range_trust stays at --range-trust (default 1 = always believe raises).
+
   python evaluate.py --decay-sweep          also compares several decay values
                                             (fig5_decay_sweep.png, decay_sweep.csv)
 """
@@ -61,6 +67,7 @@ from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from opponent_model.opponent_model import OpponentModel  # noqa: E402
 from opponent_model.change_detection import ChangeDetectingModel  # noqa: E402
+from opponent_model.raise_honesty import RaiseHonesty, hand_level  # noqa: E402
 
 
 class GameLoopAdapter:
@@ -82,6 +89,38 @@ class BayesianModel(GameLoopAdapter, OpponentModel):
 
 class ChangeModel(GameLoopAdapter, ChangeDetectingModel):
     """The Bayesian model with change detection."""
+
+
+class FullModel(ChangeModel):
+    """Change detection plus raise honesty learned from showdowns."""
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.honesty = RaiseHonesty()
+
+    def observe_showdown(self, action_record, opp_id, opp_hand, public_card):
+        """Called only when the hand reached showdown, so the opponent's card is fair to use."""
+        raises_this_round, current_round = 0, 0
+        for pid, action, rnd, facing in label_actions(action_record):
+            if rnd != current_round:
+                raises_this_round, current_round = 0, rnd
+            if pid == opp_id and raises_this_round < 2:          # raising was legal
+                level = hand_level(opp_hand, public_card if rnd == 1 else None)
+                self.honesty.observe_decision(level, action == "raise")
+            if action == "raise":
+                raises_this_round += 1
+
+    def raise_trust(self):
+        return self.honesty.trust()
+
+
+class AutoTrustAgent(AdaptivePolicyAgent):
+    """Sets range_trust from the opponent model's learned raise honesty before every decision."""
+    def _decide(self, state, temperature):
+        self.range_trust = self.opponent_model.raise_trust()
+        return super()._decide(state, temperature)
+
+
+MAKE_AGENT = AdaptivePolicyAgent               # set from --trust in main()
 
 
 DEFAULT_DECAY = 0.95
@@ -132,7 +171,8 @@ def play_logged(agent, opponent, n_hands, seed, model=None):
     log = {"payoff": np.zeros(n_hands), "actions": Counter(),
            "est": {k: np.full(n_hands, np.nan) for k in TRACKED},
            "seen": {k: np.zeros(n_hands) for k in TRACKED},
-           "hit": {k: np.zeros(n_hands) for k in TRACKED}}
+           "hit": {k: np.zeros(n_hands) for k in TRACKED},
+           "trust": np.full(n_hands, np.nan)}
     for i in range(n_hands):
         seat = i % 2
         seats = [None, None]
@@ -155,6 +195,12 @@ def play_logged(agent, opponent, n_hands, seed, model=None):
                     log["hit"][key][i] += str(action) == act
         if model is not None:
             model.update(record, 1 - seat)
+            reached_showdown = all(str(a) != "fold" for _, a in record)
+            if reached_showdown and hasattr(model, "observe_showdown"):
+                info = env.get_perfect_information()
+                model.observe_showdown(record, 1 - seat, info["hand_cards"][1 - seat], info["public_card"])
+            if hasattr(model, "raise_trust"):
+                log["trust"][i] = model.raise_trust()
             estimates = model.get_estimates()
             for key, (ctx, act) in TRACKED.items():
                 probs = get_probs(estimates, ctx)
@@ -173,7 +219,7 @@ def run_all(n_hands, seeds, period):
                     logs.append(play_logged(FixedStrategyAgent(), make_opponent(s), n_hands, s))
                 else:
                     model = MODEL()
-                    logs.append(play_logged(AdaptivePolicyAgent(model), make_opponent(s), n_hands, s, model))
+                    logs.append(play_logged(MAKE_AGENT(model), make_opponent(s), n_hands, s, model))
             results[name][agent_name] = logs
         f = np.mean([l["payoff"].mean() for l in results[name]["fixed"]])
         a = np.mean([l["payoff"].mean() for l in results[name]["adaptive"]])
@@ -459,6 +505,26 @@ def plot_tracking(results, names, path, window):
     plt.close(fig)
 
 
+def plot_trust(results, names, path):
+    """Learned range_trust over the match (only with --trust auto)."""
+    names = [n for n in names if not np.all(np.isnan(results[n]["adaptive"][0]["trust"]))]
+    if not names:
+        return
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    for k, name in enumerate(names):
+        t = np.mean([l["trust"] for l in results[name]["adaptive"]], axis=0)
+        ax.plot(np.arange(1, len(t) + 1), t, color=plt.cm.tab10(k), label=name)
+    ax.set_ylim(-0.02, 1.02)
+    ax.set_xlabel("Hand")
+    ax.set_ylabel("Learned range_trust (1 = raises mean strength)")
+    ax.set_title("How much the agent learns to believe each opponent's raises (mean over seeds)")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8, loc="center right")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 # ---------------- decay sweep ----------------
 SWEEP_OPPONENTS = ("aggressive", "conservative", "maniac", "aggressive->conservative")
 
@@ -497,7 +563,8 @@ def decay_sweep(n_hands, seeds, period, out):
     with open(os.path.join(out, "tables.md"), "a") as f:
         f.write("\n## Table 4 - Decay sweep (adaptive agent, payoff per hand)\n\n")
         f.write("Decay = how much each older observation is kept when a new one arrives "
-                "(1 = never forget). Change detection = decay 1 plus a reset when recent "
+                "(1 = never forget). range_trust is fixed at 1 here, so only the opponent "
+                "model differs. Change detection = decay 1 plus a reset when recent "
                 "actions clearly differ. Placeholder = counting model without smoothing or decay. "
                 "Best model per opponent in bold.\n\n")
         f.write(md_table(["Decay"] + names,
@@ -543,12 +610,16 @@ def main():
                     help="opponent model for the adaptive agent")
     ap.add_argument("--decay", type=float, default=DEFAULT_DECAY,
                     help="recency decay for the Bayesian model (1 = never forget)")
+    ap.add_argument("--trust", choices=("auto", "fixed"), default="auto",
+                    help="learn range_trust from showdowns, or keep it fixed")
+    ap.add_argument("--range-trust", type=float, default=1.0,
+                    help="range_trust used with --trust fixed")
     ap.add_argument("--decay-sweep", action="store_true",
                     help="also compare several decay values (fig 5, table 4)")
     ap.add_argument("--out", default=OUT)
     args = ap.parse_args()
 
-    global MODEL
+    global MODEL, MAKE_AGENT
     if args.model == "change":
         MODEL = ChangeModel
         model_desc = "Bayesian with change detection (decay 1, window 30, threshold 0.3)"
@@ -564,6 +635,15 @@ def main():
     window = args.window or max(20, min(200, n // 10))
     os.makedirs(args.out, exist_ok=True)
 
+    if args.trust == "auto":
+        base = MODEL
+        if base is not ChangeModel:
+            ap.error("--trust auto needs --model change (use --trust fixed with other models)")
+        MODEL, MAKE_AGENT = FullModel, AutoTrustAgent
+        model_desc += ", range_trust learned from showdowns"
+    else:
+        MAKE_AGENT = lambda model: AdaptivePolicyAgent(model, range_trust=args.range_trust)
+        model_desc += f", fixed range_trust {args.range_trust:g}"
     print(f"Opponent model: {model_desc}")
     print(f"{n} hands x {len(seeds)} seeds per matchup (average payoff per hand):")
     results = run_all(n, seeds, period)
@@ -581,6 +661,7 @@ def main():
     plot_learning(results, FIXED_OPPONENTS, os.path.join(args.out, "fig2_learning_curves.png"), window)
     plot_switching(results, switch_names, os.path.join(args.out, "fig3_strategy_switching.png"), window)
     plot_tracking(results, switch_names, os.path.join(args.out, "fig4_model_tracking.png"), window)
+    plot_trust(results, list(results), os.path.join(args.out, "fig6_learned_trust.png"))
     if args.decay_sweep:
         decay_sweep(n, seeds, period, args.out)
     print(f"\nTables and figures written to {os.path.abspath(args.out)}")
