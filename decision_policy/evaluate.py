@@ -6,6 +6,7 @@ Matchups
   aggressive, conservative, random      : fixed scripted opponents
   calling_station, maniac               : extreme fixed opponents
   random_profile                        : one of the five profiles, picked at random per seed
+  cfr                                   : near-optimal CFR+ player (cfr_strategy.json)
   aggressive->conservative              : switches strategy once, halfway through
   conservative->aggressive              : switches strategy once, halfway through
   periodic switching                    : alternates the two every `period` hands
@@ -66,7 +67,7 @@ import rlcard
 
 from decision_policy import AdaptivePolicyAgent, get_probs, label_actions
 from lookahead import decide_lookahead
-from opponents import (AggressiveAgent, CallingStation, ConservativeAgent, ManiacAgent,
+from opponents import (AggressiveAgent, CallingStation, CFRAgent, ConservativeAgent, ManiacAgent,
                        RandomAgent, RandomProfileAgent, SwitchingAgent)
 from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
 
@@ -170,6 +171,7 @@ def matchups(n_hands, period):
         "calling_station": (lambda s: CallingStation(seed=s), []),
         "maniac": (lambda s: ManiacAgent(seed=s), []),
         "random_profile": (lambda s: RandomProfileAgent(seed=s), []),
+        "cfr": (lambda s: CFRAgent(seed=s), []),
         "aggressive->conservative": (
             lambda s: SwitchingAgent([AggressiveAgent(seed=s), ConservativeAgent(seed=s)], half), [half]),
         "conservative->aggressive": (
@@ -180,7 +182,8 @@ def matchups(n_hands, period):
     }
 
 
-FIXED_OPPONENTS = ("aggressive", "conservative", "random", "calling_station", "maniac", "random_profile")
+FIXED_OPPONENTS = ("aggressive", "conservative", "random", "calling_station", "maniac", "random_profile",
+                   "cfr")
 
 
 # ---------------- game loop with per-hand logging ----------------

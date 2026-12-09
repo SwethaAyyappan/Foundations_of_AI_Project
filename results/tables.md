@@ -12,6 +12,7 @@ Opponent model: Bayesian with change detection (decay 1, window 30, threshold 0.
 | calling_station | +0.637 ± 0.021 | +0.747 ± 0.022 | +0.110 ± 0.008 * | 40.2% / 40.2% |
 | maniac | +0.582 ± 0.030 | +1.160 ± 0.040 | +0.578 ± 0.021 * | 33.5% / 40.2% |
 | random_profile | +0.635 ± 0.158 | +1.028 ± 0.226 | +0.393 ± 0.091 * | 53.1% / 62.8% |
+| cfr | -0.087 ± 0.020 | -0.096 ± 0.025 | -0.008 ± 0.022 | 46.4% / 54.9% |
 | aggressive->conservative | +0.422 ± 0.024 | +0.572 ± 0.041 | +0.150 ± 0.033 * | 43.9% / 52.3% |
 | conservative->aggressive | +0.415 ± 0.033 | +0.556 ± 0.039 | +0.141 ± 0.025 * | 43.9% / 52.5% |
 | periodic (every 250) | +0.403 ± 0.030 | +0.387 ± 0.036 | -0.017 ± 0.023 | 43.7% / 49.6% |
@@ -47,6 +48,8 @@ Average payoff in the W hands before a switch, the W hands right after it, and t
 | maniac | adaptive | 14.1% | 11.8% | 40.9% | 33.2% |
 | random_profile | fixed | 12.8% | 10.9% | 47.2% | 29.1% |
 | random_profile | adaptive | 8.9% | 12.7% | 31.4% | 47.0% |
+| cfr | fixed | 7.9% | 18.9% | 40.7% | 32.5% |
+| cfr | adaptive | 11.3% | 13.6% | 22.5% | 52.6% |
 | aggressive->conservative | fixed | 11.7% | 14.1% | 43.9% | 30.3% |
 | aggressive->conservative | adaptive | 9.9% | 13.1% | 33.5% | 43.6% |
 | conservative->aggressive | fixed | 11.6% | 14.1% | 43.9% | 30.4% |

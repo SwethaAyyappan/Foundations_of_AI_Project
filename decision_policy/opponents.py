@@ -9,10 +9,16 @@ benchmark for the adaptive agent:
   CallingStation    : almost never folds or raises, just calls and checks
   ManiacAgent       : raises whenever it can, whatever its cards
   RandomProfileAgent: picks one of the scripted profiles at random per match
+  CFRAgent          : near-optimal (Nash equilibrium) player trained with CFR+
+                      by train_cfr.py; the strongest opponent, used to check
+                      that adapting does not make our agent exploitable
 Plus SwitchingAgent, which changes between scripted strategies every `period`
 hands, to test how quickly the adaptive agent notices a change of strategy.
 All of them use raw action strings (use_raw = True) and only pick legal actions.
 """
+import json
+import os
+
 import numpy as np
 
 RANKS = {"J": 0, "Q": 1, "K": 2}
@@ -142,6 +148,55 @@ class RandomProfileAgent(ScriptedAgent):
 
     def act(self, raw_obs, legal):
         return self.inner.act(raw_obs, legal)
+
+
+CFR_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cfr_strategy.json")
+_SYMBOL = {"call": "c", "check": "k", "raise": "r", "fold": "f"}
+
+
+def betting_history(action_record, me):
+    """The betting so far as a string like 'crc/kr' ('/' = public card dealt), as in train_cfr.py."""
+    from lookahead import apply, next_round, legal         # imported here to keep this file light
+    sb = action_record[0][0] if action_record else me
+    chips = [0, 0]
+    chips[sb], chips[1 - sb] = 1, 2
+    state, history = (0, tuple(chips), tuple(chips), 0, 0, sb), ""
+    for pid, action in action_record:
+        action = str(action)
+        rnd = state[0]
+        history += _SYMBOL[action]
+        state, over = apply(state, action)
+        if over and rnd == 0:
+            state, history = next_round(state), history + "/"
+    return history
+
+
+class CFRAgent(ScriptedAgent):
+    """Plays the CFR+ strategy from cfr_strategy.json (run train_cfr.py to create it)."""
+    name = "cfr"
+    _strategy = None
+
+    def __init__(self, seed=None, path=CFR_FILE):
+        super().__init__(seed)
+        if CFRAgent._strategy is None:
+            with open(path) as f:
+                CFRAgent._strategy = json.load(f)["strategy"]
+
+    def step(self, state):
+        raw_obs = state["raw_obs"]
+        legal = [str(a) for a in raw_obs["legal_actions"]]
+        hand, public = raw_obs["hand"], raw_obs.get("public_card")
+        history = betting_history(state.get("action_record") or [], raw_obs["current_player"])
+        key = f"{hand[1]}|{public[1] if public else '-'}|{history}"
+        probs = {a: p for a, p in self._strategy.get(key, {}).items() if a in legal}
+        total = sum(probs.values())
+        if total <= 0:                                     # unseen situation: any legal action
+            return str(self.rng.choice(legal))
+        acts = list(probs)
+        return str(self.rng.choice(acts, p=[probs[a] / total for a in acts]))
+
+    def act(self, raw_obs, legal):
+        raise NotImplementedError("CFRAgent needs the action record; it overrides step()")
 
 
 class SwitchingAgent(ScriptedAgent):
