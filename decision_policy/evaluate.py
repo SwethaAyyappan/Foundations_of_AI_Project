@@ -32,6 +32,9 @@ Opponent models (--model)
   bayes       : the team's Bayesian model (opponent_model/opponent_model.py) with
                 Laplace smoothing and recency weighting; --decay sets how fast old
                 observations fade (1.0 = never forget). This is the default.
+  change      : the Bayesian model plus change detection
+                (opponent_model/change_detection.py): long memory, but resets a
+                betting context when the opponent's recent actions clearly differ.
   placeholder : the simple counting model from run_games.py, which never forgets.
 
   python evaluate.py --decay-sweep          also compares several decay values
@@ -57,12 +60,13 @@ from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from opponent_model.opponent_model import OpponentModel  # noqa: E402
+from opponent_model.change_detection import ChangeDetectingModel  # noqa: E402
 
 
-class BayesianModel(OpponentModel):
+class GameLoopAdapter:
     """
-    Connects the team's OpponentModel to the game loop: it receives a whole
-    hand's action record after the hand, labels every action with its
+    Connects an opponent model to the game loop: it receives a whole hand's
+    action record after the hand, labels every action with its
     (round, facing_bet) context using the same label_actions() as the policy,
     and passes the opponent's actions to observe_action().
     """
@@ -70,6 +74,14 @@ class BayesianModel(OpponentModel):
         for pid, action, rnd, facing in label_actions(action_record):
             if pid == opp_id and action in self.action_counts[(rnd, facing)]:
                 self.observe_action(action, rnd, facing)
+
+
+class BayesianModel(GameLoopAdapter, OpponentModel):
+    """The team's Bayesian model (Laplace smoothing + recency decay)."""
+
+
+class ChangeModel(GameLoopAdapter, ChangeDetectingModel):
+    """The Bayesian model with change detection."""
 
 
 DEFAULT_DECAY = 0.95
@@ -461,6 +473,7 @@ def decay_sweep(n_hands, seeds, period, out):
     all_matchups = matchups(n_hands, period)
     names = list(SWEEP_OPPONENTS) + [k for k in all_matchups if k.startswith("periodic")]
     models = [(f"{d:g}", (lambda d=d: BayesianModel(decay=d))) for d in DECAYS]
+    models.append(("change detection", ChangeModel))
     models.append(("placeholder", PlaceholderModel))
     rows = []
     print("\nDecay sweep (adaptive agent, average payoff per hand):")
@@ -480,12 +493,13 @@ def decay_sweep(n_hands, seeds, period, out):
         print("  " + label.ljust(13) + "".join(f"{row[n]:+16.3f}" for n in names))
     write_csv(os.path.join(out, "decay_sweep.csv"), rows)
     plot_decay_sweep(rows, names, os.path.join(out, "fig5_decay_sweep.png"))
-    best = {n: max(rows[:-1], key=lambda r: r[n])["decay"] for n in names}
+    best = {n: max(rows[:-1], key=lambda r: r[n])["decay"] for n in names}   # placeholder excluded
     with open(os.path.join(out, "tables.md"), "a") as f:
         f.write("\n## Table 4 - Decay sweep (adaptive agent, payoff per hand)\n\n")
         f.write("Decay = how much each older observation is kept when a new one arrives "
-                "(1 = never forget). Placeholder = counting model without smoothing or decay. "
-                "Best decay per opponent in bold.\n\n")
+                "(1 = never forget). Change detection = decay 1 plus a reset when recent "
+                "actions clearly differ. Placeholder = counting model without smoothing or decay. "
+                "Best model per opponent in bold.\n\n")
         f.write(md_table(["Decay"] + names,
                          [[r["decay"]] + [(f"**{pm(r[n], r[n + '_ci95'])}**" if best[n] == r["decay"]
                                            else pm(r[n], r[n + "_ci95"])) for n in names]
@@ -493,7 +507,8 @@ def decay_sweep(n_hands, seeds, period, out):
 
 
 def plot_decay_sweep(rows, names, path):
-    sweep = rows[:-1]
+    sweep = [r for r in rows if r["decay"].replace(".", "", 1).isdigit()]
+    change = next((r for r in rows if r["decay"] == "change detection"), None)
     x = np.arange(len(sweep))
     fig, ax = plt.subplots(figsize=(9, 4.8))
     for k, name in enumerate(names):
@@ -502,11 +517,14 @@ def plot_decay_sweep(rows, names, path):
         c = np.array([r[name + "_ci95"] for r in sweep])
         ax.errorbar(x, m, yerr=c, marker="o", capsize=3, color=color, label=name)
         ax.axhline(rows[-1][name], color=color, ls=":", lw=1)
+        if change is not None:
+            ax.axhline(change[name], color=color, ls="--", lw=1.5)
     ax.set_xticks(x)
     ax.set_xticklabels([r["decay"] for r in sweep])
     ax.set_xlabel("Decay (1 = never forget; smaller = forgets faster)")
     ax.set_ylabel("Adaptive agent payoff per hand")
-    ax.set_title("Effect of recency weighting (dotted: placeholder model, 95% CI)")
+    ax.set_title("Recency weighting vs change detection (95% CI)\n"
+                 "dashed: change detection   dotted: placeholder model", fontsize=10)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
@@ -521,7 +539,7 @@ def main():
     ap.add_argument("--seeds", type=int, default=5, help="number of seeds per matchup")
     ap.add_argument("--period", type=int, default=None, help="hands per phase for periodic switching")
     ap.add_argument("--window", type=int, default=None, help="rolling window for the plots")
-    ap.add_argument("--model", choices=("bayes", "placeholder"), default="bayes",
+    ap.add_argument("--model", choices=("change", "bayes", "placeholder"), default="change",
                     help="opponent model for the adaptive agent")
     ap.add_argument("--decay", type=float, default=DEFAULT_DECAY,
                     help="recency decay for the Bayesian model (1 = never forget)")
@@ -531,7 +549,10 @@ def main():
     args = ap.parse_args()
 
     global MODEL
-    if args.model == "bayes":
+    if args.model == "change":
+        MODEL = ChangeModel
+        model_desc = "Bayesian with change detection (decay 1, window 30, threshold 0.3)"
+    elif args.model == "bayes":
         MODEL = lambda: BayesianModel(decay=args.decay)
         model_desc = f"Bayesian (Laplace smoothing, decay {args.decay:g})"
     else:

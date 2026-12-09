@@ -28,11 +28,13 @@ the same deals, so differences are paired. Everything is written to `results/`:
 | `fig4_model_tracking.png` | Opponent-model estimates vs the opponent's real behaviour |
 | `fig5_decay_sweep.png`, `decay_sweep.csv` | Payoff for each decay value (only with `--decay-sweep`) |
 
-By default the adaptive agent uses the team's Bayesian opponent model
-(`opponent_model/opponent_model.py`, Laplace smoothing + recency decay):
+By default the adaptive agent uses the team's Bayesian opponent model with
+change detection (`opponent_model/change_detection.py`): it keeps a long memory,
+but resets a betting context as soon as the opponent's recent actions clearly
+differ from it. Test it with `python -m opponent_model.test_change_detection`.
 
 ```
-python evaluate.py --decay 0.98            # choose how fast old observations fade
-python evaluate.py --model placeholder     # simple counting model, for comparison
+python evaluate.py --model bayes --decay 0.98   # Bayesian model with recency decay only
+python evaluate.py --model placeholder          # simple counting model, for comparison
 python evaluate.py --decay-sweep           # compare decay values (fig5, Table 4)
 ```
