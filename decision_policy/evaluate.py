@@ -28,12 +28,19 @@ Outputs (written to ../results/)
 Run:  python evaluate.py                        (2000 hands x 5 seeds per matchup)
       python evaluate.py --hands 500 --seeds 3  (quicker)
 
-To evaluate the real Bayesian opponent model, change MODEL below; it only needs
-update(action_record, opp_id) and get_estimates() in the agreed format.
+Opponent models (--model)
+  bayes       : the team's Bayesian model (opponent_model/opponent_model.py) with
+                Laplace smoothing and recency weighting; --decay sets how fast old
+                observations fade (1.0 = never forget). This is the default.
+  placeholder : the simple counting model from run_games.py, which never forgets.
+
+  python evaluate.py --decay-sweep          also compares several decay values
+                                            (fig5_decay_sweep.png, decay_sweep.csv)
 """
 import argparse
 import csv
 import os
+import sys
 import warnings
 from collections import Counter
 
@@ -48,7 +55,26 @@ from opponents import (AggressiveAgent, CallingStation, ConservativeAgent, Mania
                        RandomAgent, RandomProfileAgent, SwitchingAgent)
 from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
 
-MODEL = PlaceholderModel                     # swap in the Bayesian model here
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from opponent_model.opponent_model import OpponentModel  # noqa: E402
+
+
+class BayesianModel(OpponentModel):
+    """
+    Connects the team's OpponentModel to the game loop: it receives a whole
+    hand's action record after the hand, labels every action with its
+    (round, facing_bet) context using the same label_actions() as the policy,
+    and passes the opponent's actions to observe_action().
+    """
+    def update(self, action_record, opp_id):
+        for pid, action, rnd, facing in label_actions(action_record):
+            if pid == opp_id and action in self.action_counts[(rnd, facing)]:
+                self.observe_action(action, rnd, facing)
+
+
+DEFAULT_DECAY = 0.95
+DECAYS = (1.0, 0.995, 0.99, 0.98, 0.95, 0.9)       # values tried by --decay-sweep
+MODEL = lambda: BayesianModel(decay=DEFAULT_DECAY)  # set from --model / --decay in main()
 AGENTS = ("fixed", "adaptive")
 COLORS = {"fixed": "#8c8c8c", "adaptive": "#1f6fb4"}
 ACTIONS = ("fold", "check", "call", "raise")
@@ -256,9 +282,10 @@ def pm(m, c):
     return f"{m:+.3f} ± {c:.3f}" if not np.isnan(c) else f"{m:+.3f}"
 
 
-def write_markdown(path, summary, actions, switching, n_hands, n_seeds):
+def write_markdown(path, summary, actions, switching, n_hands, n_seeds, model_desc=""):
     parts = [
         "# Adaptive vs fixed agent: results",
+        (f"Opponent model: {model_desc}. " if model_desc else "") +
         f"{n_hands} hands per seed, {n_seeds} seeds per matchup, seats swapped every hand. "
         "Payoffs are average RLCard payoff per hand for our agent (positive = winning); "
         "± is a 95% confidence interval over seeds. Both agents play the same deals, so "
@@ -420,6 +447,73 @@ def plot_tracking(results, names, path, window):
     plt.close(fig)
 
 
+# ---------------- decay sweep ----------------
+SWEEP_OPPONENTS = ("aggressive", "conservative", "maniac", "aggressive->conservative")
+
+
+def decay_sweep(n_hands, seeds, period, out):
+    """
+    Average payoff per hand of the adaptive agent for every decay value in
+    DECAYS (plus the placeholder model as a reference), against a few steady
+    opponents and the periodic switcher. Steady opponents favour remembering
+    (decay near 1); switching opponents favour forgetting (smaller decay).
+    """
+    all_matchups = matchups(n_hands, period)
+    names = list(SWEEP_OPPONENTS) + [k for k in all_matchups if k.startswith("periodic")]
+    models = [(f"{d:g}", (lambda d=d: BayesianModel(decay=d))) for d in DECAYS]
+    models.append(("placeholder", PlaceholderModel))
+    rows = []
+    print("\nDecay sweep (adaptive agent, average payoff per hand):")
+    print("  " + "decay".ljust(13) + "".join(n[:14].rjust(16) for n in names))
+    for label, make_model in models:
+        row = {"decay": label}
+        for name in names:
+            make_opponent = all_matchups[name][0]
+            per_seed = []
+            for s in seeds:
+                model = make_model()
+                log = play_logged(AdaptivePolicyAgent(model), make_opponent(s), n_hands, s, model)
+                per_seed.append(log["payoff"].mean())
+            m, c = mean_ci(per_seed)
+            row[name], row[name + "_ci95"] = m, c
+        rows.append(row)
+        print("  " + label.ljust(13) + "".join(f"{row[n]:+16.3f}" for n in names))
+    write_csv(os.path.join(out, "decay_sweep.csv"), rows)
+    plot_decay_sweep(rows, names, os.path.join(out, "fig5_decay_sweep.png"))
+    best = {n: max(rows[:-1], key=lambda r: r[n])["decay"] for n in names}
+    with open(os.path.join(out, "tables.md"), "a") as f:
+        f.write("\n## Table 4 - Decay sweep (adaptive agent, payoff per hand)\n\n")
+        f.write("Decay = how much each older observation is kept when a new one arrives "
+                "(1 = never forget). Placeholder = counting model without smoothing or decay. "
+                "Best decay per opponent in bold.\n\n")
+        f.write(md_table(["Decay"] + names,
+                         [[r["decay"]] + [(f"**{pm(r[n], r[n + '_ci95'])}**" if best[n] == r["decay"]
+                                           else pm(r[n], r[n + "_ci95"])) for n in names]
+                          for r in rows]) + "\n")
+
+
+def plot_decay_sweep(rows, names, path):
+    sweep = rows[:-1]
+    x = np.arange(len(sweep))
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    for k, name in enumerate(names):
+        color = plt.cm.tab10(k)
+        m = np.array([r[name] for r in sweep])
+        c = np.array([r[name + "_ci95"] for r in sweep])
+        ax.errorbar(x, m, yerr=c, marker="o", capsize=3, color=color, label=name)
+        ax.axhline(rows[-1][name], color=color, ls=":", lw=1)
+    ax.set_xticks(x)
+    ax.set_xticklabels([r["decay"] for r in sweep])
+    ax.set_xlabel("Decay (1 = never forget; smaller = forgets faster)")
+    ax.set_ylabel("Adaptive agent payoff per hand")
+    ax.set_title("Effect of recency weighting (dotted: placeholder model, 95% CI)")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8, loc="best")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 # ---------------- main ----------------
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
@@ -427,14 +521,29 @@ def main():
     ap.add_argument("--seeds", type=int, default=5, help="number of seeds per matchup")
     ap.add_argument("--period", type=int, default=None, help="hands per phase for periodic switching")
     ap.add_argument("--window", type=int, default=None, help="rolling window for the plots")
+    ap.add_argument("--model", choices=("bayes", "placeholder"), default="bayes",
+                    help="opponent model for the adaptive agent")
+    ap.add_argument("--decay", type=float, default=DEFAULT_DECAY,
+                    help="recency decay for the Bayesian model (1 = never forget)")
+    ap.add_argument("--decay-sweep", action="store_true",
+                    help="also compare several decay values (fig 5, table 4)")
     ap.add_argument("--out", default=OUT)
     args = ap.parse_args()
+
+    global MODEL
+    if args.model == "bayes":
+        MODEL = lambda: BayesianModel(decay=args.decay)
+        model_desc = f"Bayesian (Laplace smoothing, decay {args.decay:g})"
+    else:
+        MODEL = PlaceholderModel
+        model_desc = "placeholder counting model (no decay)"
 
     n, seeds = args.hands, list(range(1, args.seeds + 1))
     period = args.period or max(50, n // 8)
     window = args.window or max(20, min(200, n // 10))
     os.makedirs(args.out, exist_ok=True)
 
+    print(f"Opponent model: {model_desc}")
     print(f"{n} hands x {len(seeds)} seeds per matchup (average payoff per hand):")
     results = run_all(n, seeds, period)
 
@@ -444,13 +553,15 @@ def main():
     write_csv(os.path.join(args.out, "actions.csv"), actions)
     write_csv(os.path.join(args.out, "switching.csv"), switching)
     write_markdown(os.path.join(args.out, "tables.md"), summary, actions, switching,
-                   n, len(seeds))
+                   n, len(seeds), model_desc)
 
     switch_names = [k for k, v in results.items() if v["switches"]]
     plot_bars(summary, os.path.join(args.out, "fig1_payoff_by_opponent.png"))
     plot_learning(results, FIXED_OPPONENTS, os.path.join(args.out, "fig2_learning_curves.png"), window)
     plot_switching(results, switch_names, os.path.join(args.out, "fig3_strategy_switching.png"), window)
     plot_tracking(results, switch_names, os.path.join(args.out, "fig4_model_tracking.png"), window)
+    if args.decay_sweep:
+        decay_sweep(n, seeds, period, args.out)
     print(f"\nTables and figures written to {os.path.abspath(args.out)}")
 
 

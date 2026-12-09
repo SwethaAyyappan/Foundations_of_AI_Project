@@ -1,7 +1,7 @@
 opponent,agent,switches,window,before_switch,before_ci95,just_after_switch,just_after_ci95,settled_after_switch,settled_ci95,recovery
 aggressive->conservative,fixed,1,200,-0.1396,0.1159,-0.0644,0.0378,-0.0262,0.0418,0.0381
-aggressive->conservative,adaptive,1,200,0.7688,0.1118,-0.0709,0.0527,0.0017,0.0415,0.0726
+aggressive->conservative,adaptive,1,200,0.5745,0.1087,0.0044,0.045,0.1118,0.0477,0.1074
 conservative->aggressive,fixed,1,200,-0.0301,0.0496,-0.3123,0.0948,-0.2126,0.101,0.0996
-conservative->aggressive,adaptive,1,200,0.0881,0.0513,-0.0845,0.1309,-0.0257,0.0823,0.0587
+conservative->aggressive,adaptive,1,200,0.0701,0.0619,0.1281,0.1134,0.3629,0.0867,0.2347
 periodic (every 250),fixed,7,62,-0.1218,0.0569,-0.1528,0.0454,-0.0815,0.0493,0.0713
-periodic (every 250),adaptive,7,62,0.1099,0.0802,-0.0318,0.0426,0.0269,0.078,0.0587
+periodic (every 250),adaptive,7,62,0.2421,0.0707,-0.0281,0.0465,0.1877,0.0598,0.2158
