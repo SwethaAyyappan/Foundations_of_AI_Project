@@ -26,12 +26,19 @@ the same deals, so differences are paired. Everything is written to `results/`:
 | `fig2_learning_curves.png` | Rolling payoff over the match vs the fixed opponents |
 | `fig3_strategy_switching.png` | Rolling payoff around strategy switches |
 | `fig4_model_tracking.png` | Opponent-model estimates vs the opponent's real behaviour |
+| `fig6_learned_trust.png` | The range_trust the agent learns for each opponent |
 | `fig5_decay_sweep.png`, `decay_sweep.csv` | Payoff for each decay value (only with `--decay-sweep`) |
 
 By default the adaptive agent uses the team's Bayesian opponent model with
 change detection (`opponent_model/change_detection.py`): it keeps a long memory,
 but resets a betting context as soon as the opponent's recent actions clearly
 differ from it. Test it with `python -m opponent_model.test_change_detection`.
+
+The agent also learns from showdowns how much each opponent's raises really mean
+(`opponent_model/raise_honesty.py`) and sets the policy's `range_trust` from that,
+so it believes a conservative player's raises but not a bluffer's. Test it with
+`python -m opponent_model.test_raise_honesty`; use `--trust fixed --range-trust 1`
+to turn it off.
 
 ```
 python evaluate.py --model bayes --decay 0.98   # Bayesian model with recency decay only
