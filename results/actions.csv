@@ -1,19 +1,19 @@
 opponent,agent,fold_pct,check_pct,call_pct,raise_pct
-aggressive,fixed,30.5388,10.007,27.745,31.7092
-aggressive,adaptive,11.5947,6.3895,47.2448,34.7711
-conservative,fixed,18.4906,25.8674,16.4737,39.1682
-conservative,adaptive,8.1076,29.5052,31.506,30.8812
-random,fixed,17.9265,18.3345,23.5823,40.1568
-random,adaptive,3.5941,17.6097,25.1913,53.605
-calling_station,fixed,1.947,46.4672,9.1128,42.473
-calling_station,adaptive,1.2984,34.2749,15.3328,49.094
-maniac,fixed,35.331,3.159,30.6818,30.8282
-maniac,adaptive,13.6035,4.9836,38.3422,43.0706
-random_profile,fixed,25.9112,13.5991,24.9725,35.5172
-random_profile,adaptive,9.5826,13.035,34.9776,42.4047
-aggressive->conservative,fixed,25.4396,16.7248,23.0544,34.7813
-aggressive->conservative,adaptive,9.9777,15.9725,41.0099,33.0398
-conservative->aggressive,fixed,25.4715,16.5289,23.0859,34.9138
-conservative->aggressive,adaptive,10.2919,15.9386,41.2244,32.5452
-periodic (every 250),fixed,25.5171,16.6764,22.887,34.9195
-periodic (every 250),adaptive,9.9809,15.8749,41.7787,32.3656
+aggressive,fixed,14.7789,8.134,50.3751,26.712
+aggressive,adaptive,11.6381,13.5105,42.0146,32.8368
+conservative,fixed,7.2168,22.6593,34.4832,35.6408
+conservative,adaptive,7.6039,10.7027,22.0051,59.6883
+random,fixed,6.2343,14.3205,45.287,34.1582
+random,adaptive,0.634,15.0453,18.4269,65.8938
+calling_station,fixed,0.4948,33.6183,18.5133,47.3737
+calling_station,adaptive,0.9868,33.2945,13.1408,52.578
+maniac,fixed,20.0024,2.5692,54.9402,22.4882
+maniac,adaptive,14.101,11.7954,40.8755,33.228
+random_profile,fixed,12.841,10.8886,47.1903,29.0801
+random_profile,adaptive,8.8546,12.6505,31.4472,47.0477
+aggressive->conservative,fixed,11.6502,14.0783,43.9237,30.3478
+aggressive->conservative,adaptive,9.8991,13.0588,33.4503,43.5917
+conservative->aggressive,fixed,11.6462,14.0955,43.9076,30.3506
+conservative->aggressive,adaptive,9.9672,12.9802,32.8134,44.2392
+periodic (every 250),fixed,11.7654,14.0486,43.8367,30.3493
+periodic (every 250),adaptive,9.6069,14.9774,32.0973,43.3183

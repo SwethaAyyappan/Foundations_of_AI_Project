@@ -40,6 +40,13 @@ so it believes a conservative player's raises but not a bluffer's. Test it with
 `python -m opponent_model.test_raise_honesty`; use `--trust fixed --range-trust 1`
 to turn it off.
 
+Both agents now decide with a look-ahead search over the rest of the hand
+(`decision_policy/lookahead.py`) instead of the original one-step policy, which
+treated a re-raise as a call and assumed a call goes straight to showdown.
+Test it with `python test_lookahead.py`; use `--policy simple` for the original
+policy. Results for both are kept: `results/` (look-ahead) and
+`results/simple_policy/` (one-step policy).
+
 ```
 python evaluate.py --model bayes --decay 0.98   # Bayesian model with recency decay only
 python evaluate.py --model placeholder          # simple counting model, for comparison

@@ -1,20 +1,20 @@
 # Adaptive vs fixed agent: results
 
-Opponent model: Bayesian with change detection (decay 1, window 30, threshold 0.3), range_trust learned from showdowns. 2000 hands per seed, 20 seeds per matchup, seats swapped every hand. Payoffs are average RLCard payoff per hand for our agent (positive = winning); ± is a 95% confidence interval over seeds. Both agents play the same deals, so the difference column is a paired comparison.
+Opponent model: Bayesian with change detection (decay 1, window 30, threshold 0.3), range_trust learned from showdowns; policy: look-ahead search. 2000 hands per seed, 20 seeds per matchup, seats swapped every hand. Payoffs are average RLCard payoff per hand for our agent (positive = winning); ± is a 95% confidence interval over seeds. Both agents play the same deals, so the difference column is a paired comparison.
 
 ## Table 1 - Performance against each opponent type
 
 | Opponent | Fixed | Adaptive | Adaptive − Fixed | Hands won (F / A) |
 |---|---|---|---|---|
-| aggressive | -0.220 ± 0.025 | +1.038 ± 0.035 | +1.258 ± 0.035 * | 20.6% / 40.6% |
-| conservative | -0.047 ± 0.015 | +0.124 ± 0.018 | +0.170 ± 0.020 * | 46.8% / 50.7% |
-| random | +0.549 ± 0.018 | +1.115 ± 0.025 | +0.567 ± 0.026 * | 64.4% / 79.9% |
-| calling_station | +0.381 ± 0.017 | +0.742 ± 0.022 | +0.362 ± 0.012 * | 39.7% / 40.1% |
-| maniac | -0.385 ± 0.029 | +1.128 ± 0.044 | +1.513 ± 0.040 * | 16.8% / 40.2% |
-| random_profile | +0.051 ± 0.186 | +0.893 ± 0.205 | +0.842 ± 0.259 * | 41.5% / 57.1% |
-| aggressive->conservative | -0.126 ± 0.019 | +0.580 ± 0.025 | +0.705 ± 0.029 * | 33.7% / 45.4% |
-| conservative->aggressive | -0.135 ± 0.020 | +0.548 ± 0.029 | +0.683 ± 0.022 * | 33.9% / 45.5% |
-| periodic (every 250) | -0.136 ± 0.023 | +0.463 ± 0.033 | +0.600 ± 0.034 * | 33.7% / 45.3% |
+| aggressive | +0.744 ± 0.035 | +0.972 ± 0.038 | +0.229 ± 0.024 * | 36.2% / 40.6% |
+| conservative | +0.097 ± 0.017 | +0.209 ± 0.023 | +0.113 ± 0.014 * | 51.7% / 65.2% |
+| random | +0.982 ± 0.017 | +1.469 ± 0.023 | +0.487 ± 0.021 * | 75.4% / 85.9% |
+| calling_station | +0.637 ± 0.021 | +0.747 ± 0.022 | +0.110 ± 0.008 * | 40.2% / 40.2% |
+| maniac | +0.582 ± 0.030 | +1.160 ± 0.040 | +0.578 ± 0.021 * | 33.5% / 40.2% |
+| random_profile | +0.635 ± 0.158 | +1.028 ± 0.226 | +0.393 ± 0.091 * | 53.1% / 62.8% |
+| aggressive->conservative | +0.422 ± 0.024 | +0.572 ± 0.041 | +0.150 ± 0.033 * | 43.9% / 52.3% |
+| conservative->aggressive | +0.415 ± 0.033 | +0.556 ± 0.039 | +0.141 ± 0.025 * | 43.9% / 52.5% |
+| periodic (every 250) | +0.403 ± 0.030 | +0.387 ± 0.036 | -0.017 ± 0.023 | 43.7% / 49.6% |
 
 \* the 95% interval of the difference excludes zero.
 
@@ -24,35 +24,35 @@ Average payoff in the W hands before a switch, the W hands right after it, and t
 
 | Opponent | Agent | W | Before switch | Just after | Settled | Recovery |
 |---|---|---|---|---|---|---|
-| aggressive->conservative | fixed | 200 | -0.140 ± 0.116 | -0.064 ± 0.038 | -0.026 ± 0.042 | +0.038 |
-| aggressive->conservative | adaptive | 200 | +1.160 ± 0.137 | -0.010 ± 0.060 | +0.127 ± 0.048 | +0.137 |
-| conservative->aggressive | fixed | 200 | -0.030 ± 0.050 | -0.312 ± 0.095 | -0.213 ± 0.101 | +0.100 |
-| conservative->aggressive | adaptive | 200 | +0.170 ± 0.057 | +0.799 ± 0.122 | +1.050 ± 0.113 | +0.251 |
-| periodic (every 250) | fixed | 62 | -0.122 ± 0.057 | -0.153 ± 0.045 | -0.081 ± 0.049 | +0.071 |
-| periodic (every 250) | adaptive | 62 | +0.614 ± 0.081 | +0.228 ± 0.071 | +0.482 ± 0.061 | +0.254 |
+| aggressive->conservative | fixed | 200 | +0.829 ± 0.137 | +0.070 ± 0.053 | +0.102 ± 0.048 | +0.032 |
+| aggressive->conservative | adaptive | 200 | +1.119 ± 0.144 | -0.025 ± 0.087 | +0.203 ± 0.072 | +0.228 |
+| conservative->aggressive | fixed | 200 | +0.137 ± 0.055 | +0.681 ± 0.129 | +0.734 ± 0.093 | +0.053 |
+| conservative->aggressive | adaptive | 200 | +0.246 ± 0.077 | +0.735 ± 0.144 | +1.020 ± 0.129 | +0.285 |
+| periodic (every 250) | fixed | 62 | +0.462 ± 0.070 | +0.371 ± 0.053 | +0.369 ± 0.053 | -0.001 |
+| periodic (every 250) | adaptive | 62 | +0.572 ± 0.076 | +0.109 ± 0.060 | +0.426 ± 0.066 | +0.318 |
 
 ## Table 3 - How each agent plays (share of its actions)
 
 | Opponent | Agent | Fold | Check | Call | Raise |
 |---|---|---|---|---|---|
-| aggressive | fixed | 30.5% | 10.0% | 27.7% | 31.7% |
-| aggressive | adaptive | 11.6% | 6.4% | 47.2% | 34.8% |
-| conservative | fixed | 18.5% | 25.9% | 16.5% | 39.2% |
-| conservative | adaptive | 8.1% | 29.5% | 31.5% | 30.9% |
-| random | fixed | 17.9% | 18.3% | 23.6% | 40.2% |
-| random | adaptive | 3.6% | 17.6% | 25.2% | 53.6% |
-| calling_station | fixed | 1.9% | 46.5% | 9.1% | 42.5% |
-| calling_station | adaptive | 1.3% | 34.3% | 15.3% | 49.1% |
-| maniac | fixed | 35.3% | 3.2% | 30.7% | 30.8% |
-| maniac | adaptive | 13.6% | 5.0% | 38.3% | 43.1% |
-| random_profile | fixed | 25.9% | 13.6% | 25.0% | 35.5% |
-| random_profile | adaptive | 9.6% | 13.0% | 35.0% | 42.4% |
-| aggressive->conservative | fixed | 25.4% | 16.7% | 23.1% | 34.8% |
-| aggressive->conservative | adaptive | 10.0% | 16.0% | 41.0% | 33.0% |
-| conservative->aggressive | fixed | 25.5% | 16.5% | 23.1% | 34.9% |
-| conservative->aggressive | adaptive | 10.3% | 15.9% | 41.2% | 32.5% |
-| periodic (every 250) | fixed | 25.5% | 16.7% | 22.9% | 34.9% |
-| periodic (every 250) | adaptive | 10.0% | 15.9% | 41.8% | 32.4% |
+| aggressive | fixed | 14.8% | 8.1% | 50.4% | 26.7% |
+| aggressive | adaptive | 11.6% | 13.5% | 42.0% | 32.8% |
+| conservative | fixed | 7.2% | 22.7% | 34.5% | 35.6% |
+| conservative | adaptive | 7.6% | 10.7% | 22.0% | 59.7% |
+| random | fixed | 6.2% | 14.3% | 45.3% | 34.2% |
+| random | adaptive | 0.6% | 15.0% | 18.4% | 65.9% |
+| calling_station | fixed | 0.5% | 33.6% | 18.5% | 47.4% |
+| calling_station | adaptive | 1.0% | 33.3% | 13.1% | 52.6% |
+| maniac | fixed | 20.0% | 2.6% | 54.9% | 22.5% |
+| maniac | adaptive | 14.1% | 11.8% | 40.9% | 33.2% |
+| random_profile | fixed | 12.8% | 10.9% | 47.2% | 29.1% |
+| random_profile | adaptive | 8.9% | 12.7% | 31.4% | 47.0% |
+| aggressive->conservative | fixed | 11.7% | 14.1% | 43.9% | 30.3% |
+| aggressive->conservative | adaptive | 9.9% | 13.1% | 33.5% | 43.6% |
+| conservative->aggressive | fixed | 11.6% | 14.1% | 43.9% | 30.4% |
+| conservative->aggressive | adaptive | 10.0% | 13.0% | 32.8% | 44.2% |
+| periodic (every 250) | fixed | 11.8% | 14.0% | 43.8% | 30.3% |
+| periodic (every 250) | adaptive | 9.6% | 15.0% | 32.1% | 43.3% |
 
 ## Table 4 - Decay sweep (adaptive agent, payoff per hand)
 
