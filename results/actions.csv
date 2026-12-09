@@ -11,6 +11,8 @@ maniac,fixed,20.0024,2.5692,54.9402,22.4882
 maniac,adaptive,14.101,11.7954,40.8755,33.228
 random_profile,fixed,12.841,10.8886,47.1903,29.0801
 random_profile,adaptive,8.8546,12.6505,31.4472,47.0477
+cfr,fixed,7.9425,18.9328,40.656,32.4686
+cfr,adaptive,11.2508,13.6446,22.5361,52.5685
 aggressive->conservative,fixed,11.6502,14.0783,43.9237,30.3478
 aggressive->conservative,adaptive,9.8991,13.0588,33.4503,43.5917
 conservative->aggressive,fixed,11.6462,14.0955,43.9076,30.3506

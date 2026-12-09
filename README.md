@@ -47,6 +47,12 @@ Test it with `python test_lookahead.py`; use `--policy simple` for the original
 policy. Results for both are kept: `results/` (look-ahead) and
 `results/simple_policy/` (one-step policy).
 
+The strongest opponent, `cfr`, plays a near-optimal (Nash equilibrium) strategy
+trained with CFR+ (`decision_policy/train_cfr.py`, exploitability about 0.0002
+chips per hand). It checks that adapting to opponents does not make our agent
+easier to exploit. The trained strategy is saved in `cfr_strategy.json`; retrain
+with `python train_cfr.py 1000` and test with `python test_cfr.py`.
+
 ```
 python evaluate.py --model bayes --decay 0.98   # Bayesian model with recency decay only
 python evaluate.py --model placeholder          # simple counting model, for comparison
