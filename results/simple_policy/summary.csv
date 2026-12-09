@@ -1,0 +1,10 @@
+opponent,fixed_mean,fixed_ci95,adaptive_mean,adaptive_ci95,difference,difference_ci95,significant,fixed_hands_won_pct,adaptive_hands_won_pct
+aggressive,-0.2198,0.0252,1.0378,0.0354,1.2576,0.035,True,20.6075,40.56
+conservative,-0.0467,0.0146,0.1236,0.0182,0.1703,0.0196,True,46.7825,50.7475
+random,0.5485,0.0181,1.1152,0.0248,0.5666,0.0258,True,64.4075,79.9475
+calling_station,0.3807,0.0165,0.7425,0.0218,0.3618,0.0123,True,39.7225,40.0875
+maniac,-0.3846,0.0286,1.1282,0.0443,1.5129,0.0397,True,16.83,40.2175
+random_profile,0.0508,0.1861,0.8926,0.2051,0.8418,0.2588,True,41.4925,57.0775
+aggressive->conservative,-0.1257,0.0193,0.5796,0.0249,0.7053,0.0286,True,33.6675,45.3775
+conservative->aggressive,-0.1351,0.0203,0.548,0.029,0.6831,0.0218,True,33.8975,45.53
+periodic (every 250),-0.1363,0.0234,0.4634,0.0333,0.5997,0.0342,True,33.6725,45.315

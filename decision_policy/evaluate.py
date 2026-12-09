@@ -43,6 +43,11 @@ Raise trust (--trust)
           from that before every decision. This is the default.
   fixed : range_trust stays at --range-trust (default 1 = always believe raises).
 
+Policy (--policy), used by both agents so the comparison stays fair
+  lookahead : searches the whole rest of the hand (decision_policy/lookahead.py).
+              This is the default.
+  simple    : the original one-step EV policy (decide() in decision_policy.py).
+
   python evaluate.py --decay-sweep          also compares several decay values
                                             (fig5_decay_sweep.png, decay_sweep.csv)
 """
@@ -60,6 +65,7 @@ import numpy as np
 import rlcard
 
 from decision_policy import AdaptivePolicyAgent, get_probs, label_actions
+from lookahead import decide_lookahead
 from opponents import (AggressiveAgent, CallingStation, ConservativeAgent, ManiacAgent,
                        RandomAgent, RandomProfileAgent, SwitchingAgent)
 from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
@@ -113,14 +119,34 @@ class FullModel(ChangeModel):
         return self.honesty.trust()
 
 
-class AutoTrustAgent(AdaptivePolicyAgent):
-    """Sets range_trust from the opponent model's learned raise honesty before every decision."""
+class PolicyAgent(AdaptivePolicyAgent):
+    """
+    The adaptive agent with the options of this evaluation:
+      auto_trust : set range_trust from the model's learned raise honesty before every decision
+      lookahead  : use the look-ahead search instead of the one-step policy
+    """
+    def __init__(self, opponent_model, auto_trust=False, lookahead=False, range_trust=1.0):
+        super().__init__(opponent_model, range_trust=range_trust)
+        self.auto_trust, self.lookahead = auto_trust, lookahead
+
     def _decide(self, state, temperature):
-        self.range_trust = self.opponent_model.raise_trust()
+        if self.auto_trust:
+            self.range_trust = self.opponent_model.raise_trust()
+        if self.lookahead:
+            return decide_lookahead(state["raw_obs"], self._estimates(), state.get("action_record"),
+                                    range_trust=self.range_trust)
         return super()._decide(state, temperature)
 
 
-MAKE_AGENT = AdaptivePolicyAgent               # set from --trust in main()
+class FixedLookaheadAgent(FixedStrategyAgent):
+    """The fixed baseline with the look-ahead search (estimates still never change)."""
+    def _decide(self, state, temperature):
+        return decide_lookahead(state["raw_obs"], self._estimates(), state.get("action_record"),
+                                range_trust=self.range_trust)
+
+
+MAKE_AGENT = AdaptivePolicyAgent               # set from --trust / --policy in main()
+MAKE_FIXED = FixedStrategyAgent
 
 
 DEFAULT_DECAY = 0.95
@@ -216,7 +242,7 @@ def run_all(n_hands, seeds, period):
             logs = []
             for s in seeds:
                 if agent_name == "fixed":
-                    logs.append(play_logged(FixedStrategyAgent(), make_opponent(s), n_hands, s))
+                    logs.append(play_logged(MAKE_FIXED(), make_opponent(s), n_hands, s))
                 else:
                     model = MODEL()
                     logs.append(play_logged(MAKE_AGENT(model), make_opponent(s), n_hands, s, model))
@@ -614,12 +640,14 @@ def main():
                     help="learn range_trust from showdowns, or keep it fixed")
     ap.add_argument("--range-trust", type=float, default=1.0,
                     help="range_trust used with --trust fixed")
+    ap.add_argument("--policy", choices=("lookahead", "simple"), default="lookahead",
+                    help="decision policy for both agents")
     ap.add_argument("--decay-sweep", action="store_true",
                     help="also compare several decay values (fig 5, table 4)")
     ap.add_argument("--out", default=OUT)
     args = ap.parse_args()
 
-    global MODEL, MAKE_AGENT
+    global MODEL, MAKE_AGENT, MAKE_FIXED
     if args.model == "change":
         MODEL = ChangeModel
         model_desc = "Bayesian with change detection (decay 1, window 30, threshold 0.3)"
@@ -639,11 +667,15 @@ def main():
         base = MODEL
         if base is not ChangeModel:
             ap.error("--trust auto needs --model change (use --trust fixed with other models)")
-        MODEL, MAKE_AGENT = FullModel, AutoTrustAgent
+        MODEL = FullModel
         model_desc += ", range_trust learned from showdowns"
     else:
-        MAKE_AGENT = lambda model: AdaptivePolicyAgent(model, range_trust=args.range_trust)
         model_desc += f", fixed range_trust {args.range_trust:g}"
+    look = args.policy == "lookahead"
+    MAKE_AGENT = lambda model: PolicyAgent(model, auto_trust=args.trust == "auto", lookahead=look,
+                                           range_trust=args.range_trust)
+    MAKE_FIXED = FixedLookaheadAgent if look else FixedStrategyAgent
+    model_desc += "; policy: " + ("look-ahead search" if look else "one-step EV")
     print(f"Opponent model: {model_desc}")
     print(f"{n} hands x {len(seeds)} seeds per matchup (average payoff per hand):")
     results = run_all(n, seeds, period)
