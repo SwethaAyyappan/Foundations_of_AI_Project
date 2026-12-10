@@ -184,7 +184,7 @@ class CFRAgent(ScriptedAgent):
     def __init__(self, seed=None, path=CFR_FILE):
         super().__init__(seed)
         if CFRAgent._strategy is None:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 CFRAgent._strategy = json.load(f)["strategy"]
 
     def step(self, state):

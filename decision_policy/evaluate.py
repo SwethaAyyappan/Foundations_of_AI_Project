@@ -350,7 +350,7 @@ def switching_rows(results):
 
 
 def write_csv(path, rows):
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         for r in rows:
@@ -397,7 +397,7 @@ def write_markdown(path, summary, actions, switching, n_hands, n_seeds, model_de
                  [[r["opponent"], r["agent"]] + [f"{r[a + '_pct']:.1f}%" for a in ACTIONS]
                   for r in actions]),
     ]
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write("\n\n".join(parts) + "\n")
 
 
@@ -587,7 +587,7 @@ def decay_sweep(n_hands, seeds, period, out):
     write_csv(os.path.join(out, "decay_sweep.csv"), rows)
     plot_decay_sweep(rows, names, os.path.join(out, "fig5_decay_sweep.png"))
     best = {n: max(rows[:-1], key=lambda r: r[n])["decay"] for n in names}   # placeholder excluded
-    with open(os.path.join(out, "tables.md"), "a") as f:
+    with open(os.path.join(out, "tables.md"), "a", encoding="utf-8") as f:
         f.write("\n## Table 4 - Decay sweep (adaptive agent, payoff per hand)\n\n")
         f.write("Decay = how much each older observation is kept when a new one arrives "
                 "(1 = never forget). range_trust is fixed at 1 here, so only the opponent "

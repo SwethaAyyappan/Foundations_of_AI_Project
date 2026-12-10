@@ -203,7 +203,7 @@ def main(iterations=500):
             e = exploitability(cfr.average_strategy())
             print(f"iteration {t:>5}: exploitability {e:.4f} chips per hand  ({time.time() - t0:.0f}s)")
     strategy = cfr.average_strategy()
-    with open(OUT, "w") as f:
+    with open(OUT, "w", encoding="utf-8") as f:
         json.dump({"iterations": iterations, "exploitability": exploitability(strategy),
                    "strategy": strategy}, f, indent=0, sort_keys=True)
     print(f"{len(strategy)} information sets written to {OUT}")

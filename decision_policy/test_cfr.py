@@ -23,7 +23,7 @@ def test_training_reduces_exploitability():
 
 
 def test_saved_strategy_is_near_optimal():
-    with open(CFR_FILE) as f:
+    with open(CFR_FILE, encoding="utf-8") as f:
         saved = json.load(f)
     e = exploitability(saved["strategy"])
     assert e < 0.01, e
