@@ -17,6 +17,8 @@ import rlcard
 
 from decision_policy.decision_policy import decide, get_probs, label_actions
 from decision_policy.evaluate import FullModel, PolicyAgent
+from opponent_model.raise_honesty import hand_level
+from ui.bayes import card_belief_steps, context_posterior, honesty_posterior
 
 HUMAN, AI = 0, 1
 SUITS = {"S": "♠", "H": "♥"}
@@ -41,6 +43,7 @@ class Decision:
     ev: dict                     # expected chips for every legal action
     win_chance: float            # share of the pot it expects at showdown
     trust: float                 # how much it believed your raises
+    belief_steps: list = field(default_factory=list)   # [(label, {"J","Q","K": p})] about your card
 
 
 @dataclass
@@ -53,6 +56,11 @@ class HandResult:
     human_chips: float           # chips the human won (negative = lost)
     showdown: bool
     decisions: list = field(default_factory=list)
+    updates: list = field(default_factory=list)     # action-model updates from your actions
+    resets: list = field(default_factory=list)      # situations where a change of style was detected
+    evidence: list = field(default_factory=list)    # your decisions the raise model learned from
+    honesty_before: dict = field(default_factory=dict)
+    honesty_after: dict = field(default_factory=dict)
 
 
 class Match:
@@ -66,6 +74,7 @@ class Match:
         self.history = []            # finished HandResults
         self.decisions = []          # AI decisions in the current hand
         self.hand_over = True
+        self.timeline = [self._snapshot()]   # the model's posteriors before any hand, then after each
 
     # ---------------- playing ----------------
     def new_hand(self):
@@ -95,29 +104,63 @@ class Match:
     def _explain(self, state, action, info):
         raw = state["raw_obs"]
         # decide() gives the AI's win chance against your estimated range
-        _, simple = decide(raw, self.model.get_estimates(), state.get("action_record"),
-                           range_trust=self.agent.range_trust)
+        estimates, record = self.model.get_estimates(), state.get("action_record") or []
+        _, simple = decide(raw, estimates, record, range_trust=self.agent.range_trust)
+        steps = card_belief_steps(record, AI, raw["hand"], raw.get("public_card"), estimates,
+                                  self.agent.range_trust)
         return Decision(round=0 if raw.get("public_card") is None else 1, action=str(action),
                         ev=dict(info.get("ev", {})), win_chance=float(simple["equity"]),
-                        trust=float(self.agent.range_trust))
+                        trust=float(self.agent.range_trust), belief_steps=steps)
 
     def _finish_hand(self):
         self.hand_over = True
         record = list(self.env.action_recorder)
         info = self.env.get_perfect_information()
+        human_card, public = info["hand_cards"][HUMAN], info["public_card"]
         showdown = all(str(a) != "fold" for _, a in record)
         chips = float(self.env.get_payoffs()[HUMAN]) * self.env.game.big_blind
 
-        # the AI learns from what you did, and from your card only if it was shown
-        self.model.update(record, HUMAN)
+        # The AI learns from what you did (same steps as model.update(record, HUMAN)),
+        # recording each Bayesian update so the page can show it.
+        updates, resets = [], []
+        for pid, action, rnd, facing in label_actions(record):
+            ctx = (rnd, facing)
+            if pid != HUMAN or action not in self.model.action_counts[ctx]:
+                continue
+            before = self.model.get_context_probabilities(ctx)[action]
+            n_resets = len(self.model.resets)
+            self.model.observe_action(action, rnd, facing)
+            if len(self.model.resets) > n_resets:
+                resets.append(ctx)
+            updates.append({"context": ctx, "action": action, "before": before,
+                            "after": self.model.get_context_probabilities(ctx)[action]})
+
+        # ...and from your card, only if it was shown (same loop as FullModel.observe_showdown)
+        evidence, honesty_before = [], honesty_posterior(self.model.honesty)
         if showdown:
-            self.model.observe_showdown(record, HUMAN, info["hand_cards"][HUMAN], info["public_card"])
+            raises_this_round, current_round = 0, 0
+            for pid, action, rnd, facing in label_actions(record):
+                if rnd != current_round:
+                    raises_this_round, current_round = 0, rnd
+                if pid == HUMAN and raises_this_round < 2:
+                    level = hand_level(human_card, public if rnd == 1 else None)
+                    evidence.append({"round": rnd, "level": level, "raised": action == "raise"})
+                if action == "raise":
+                    raises_this_round += 1
+            self.model.observe_showdown(record, HUMAN, human_card, public)
 
         self.history.append(HandResult(
-            number=len(self.history) + 1, human_card=info["hand_cards"][HUMAN],
-            ai_card=info["hand_cards"][AI], public_card=info["public_card"],
+            number=len(self.history) + 1, human_card=human_card,
+            ai_card=info["hand_cards"][AI], public_card=public,
             actions=[(int(p), str(a)) for p, a in record], human_chips=chips,
-            showdown=showdown, decisions=list(self.decisions)))
+            showdown=showdown, decisions=list(self.decisions), updates=updates, resets=resets,
+            evidence=evidence, honesty_before=honesty_before,
+            honesty_after=honesty_posterior(self.model.honesty)))
+        self.timeline.append(self._snapshot())
+
+    def _snapshot(self):
+        return {"contexts": {ctx: context_posterior(self.model, ctx) for ctx in CONTEXT_NAMES},
+                "honesty": honesty_posterior(self.model.honesty)}
 
     # ---------------- what the page shows ----------------
     def your_turn(self):
