@@ -1,6 +1,21 @@
 # Foundations_of_AI_Project
 Adaptive opponent modeling and decision-making in Leduc Hold'em
 
+## Play against the AI
+
+```
+pip install -r requirements.txt
+streamlit run ui/app.py
+```
+
+Opens a page in your browser where you play Leduc Hold'em against the adaptive
+agent. It starts knowing nothing about you and learns your style hand by hand.
+Next to the table you can see why it made each decision (its chance to win and
+the expected chips for every action) and how it reads you: how often it expects
+you to fold, call or raise, and how far it trusts your raises. The game logic
+is in `ui/game.py`, the page in `ui/app.py`. The first start takes up to a
+minute while the libraries load.
+
 ## Evaluation: adaptive vs fixed agent
 
 Run every command from the project root (the folder with this README); the
