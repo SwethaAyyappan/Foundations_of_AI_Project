@@ -1,4 +1,5 @@
 rlcard
+setuptools
 matplotlib
 numpy
 pandas
