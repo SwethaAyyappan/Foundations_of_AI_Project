@@ -3,11 +3,13 @@ Adaptive opponent modeling and decision-making in Leduc Hold'em
 
 ## Evaluation: adaptive vs fixed agent
 
+Run every command from the project root (the folder with this README); the
+code is imported as the `decision_policy` and `opponent_model` packages.
+
 ```
 pip install -r requirements.txt
-cd decision_policy
-python evaluate.py                        # 2000 hands x 5 seeds per matchup (~20 s)
-python evaluate.py --hands 500 --seeds 3  # quicker
+python -m decision_policy.evaluate                        # 2000 hands x 5 seeds per matchup (~20 s)
+python -m decision_policy.evaluate --hands 500 --seeds 3  # quicker
 ```
 
 Compares the adaptive agent (decision policy + opponent model) with the
@@ -43,7 +45,7 @@ to turn it off.
 Both agents now decide with a look-ahead search over the rest of the hand
 (`decision_policy/lookahead.py`) instead of the original one-step policy, which
 treated a re-raise as a call and assumed a call goes straight to showdown.
-Test it with `python test_lookahead.py`; use `--policy simple` for the original
+Test it with `python -m decision_policy.test_lookahead`; use `--policy simple` for the original
 policy. Results for both are kept: `results/` (look-ahead) and
 `results/simple_policy/` (one-step policy).
 
@@ -51,10 +53,14 @@ The strongest opponent, `cfr`, plays a near-optimal (Nash equilibrium) strategy
 trained with CFR+ (`decision_policy/train_cfr.py`, exploitability about 0.0002
 chips per hand). It checks that adapting to opponents does not make our agent
 easier to exploit. The trained strategy is saved in `cfr_strategy.json`; retrain
-with `python train_cfr.py 1000` and test with `python test_cfr.py`.
+with `python -m decision_policy.train_cfr 1000` and test with
+`python -m decision_policy.test_cfr`.
 
 ```
-python evaluate.py --model bayes --decay 0.98   # Bayesian model with recency decay only
-python evaluate.py --model placeholder          # simple counting model, for comparison
-python evaluate.py --decay-sweep           # compare decay values (fig5, Table 4)
+python -m decision_policy.evaluate --model bayes --decay 0.98   # Bayesian model with recency decay only
+python -m decision_policy.evaluate --model placeholder          # simple counting model, for comparison
+python -m decision_policy.evaluate --decay-sweep                # compare decay values (fig5, Table 4)
 ```
+
+Other tests: `python -m decision_policy.test_decision_policy`,
+`python -m opponent_model.test_opponent_model`.

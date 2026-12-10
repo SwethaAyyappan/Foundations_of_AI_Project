@@ -11,13 +11,14 @@ Contents
   LegalityCheck      : wraps an agent and stops if it ever picks an illegal action
   play()             : the RLCard game loop for one matchup
 
-Run:  python run_games.py          (2000 hands per matchup)
-      python run_games.py 500      (quicker)
+Run from the project root:
+      python -m decision_policy.run_games          (2000 hands per matchup)
+      python -m decision_policy.run_games 500      (quicker)
 """
 import sys
 import rlcard
-from decision_policy import AdaptivePolicyAgent, label_actions
-from opponents import AggressiveAgent, ConservativeAgent, RandomAgent
+from decision_policy.decision_policy import AdaptivePolicyAgent, label_actions
+from decision_policy.opponents import AggressiveAgent, ConservativeAgent, RandomAgent
 
 
 # ---------------- fixed-strategy agent ----------------

@@ -1,13 +1,15 @@
 """
 test_lookahead.py - checks for the look-ahead policy.
 
-Run from the decision_policy folder:  python test_lookahead.py
+Run from the project root:  python -m decision_policy.test_lookahead
 """
 import itertools
 
-from decision_policy import DECK, profile
-from lookahead import card_policy, base_range, decide_lookahead, replay
-from test_decision_policy import all_decision_points
+from decision_policy.lookahead import card_policy, base_range, decide_lookahead, replay
+from decision_policy.test_decision_policy import all_decision_points
+from decision_policy.decision_policy import (
+    DECK, RAISE_AMOUNT, get_probs, opp_strength, profile, showdown, decide
+)
 
 AGGRESSIVE = profile(0.05, 0.25, 0.70, 0.30, 0.70)
 CONSERVATIVE = profile(0.55, 0.40, 0.05, 0.90, 0.10)

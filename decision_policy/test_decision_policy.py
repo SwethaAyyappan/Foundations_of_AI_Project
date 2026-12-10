@@ -2,13 +2,16 @@
 test_decision_policy.py - checks decision_policy.py against a re-implementation
 of RLCard's Leduc betting rules (rlcard/games/leducholdem/round.py, game.py).
 
-Run: python test_decision_policy.py
+Run from the project root:  python -m decision_policy.test_decision_policy
 Once RLCard is installed, also run check_against_rlcard() (bottom of file),
 which compares against the real environment.
 """
 import itertools
-from decision_policy import (decide, label_actions, opponent_history, get_probs,
-                             RAISE_AMOUNT, DECK, profile)
+
+from decision_policy.decision_policy import (
+    AdaptivePolicyAgent, decide, label_actions, opponent_history, get_probs,
+    RAISE_AMOUNT, DECK, profile
+)
 
 
 # ---- mini simulator of RLCard Leduc betting ----
@@ -120,7 +123,7 @@ def check_against_rlcard(n_hands=2000):
     """Requires `pip install rlcard`. Verifies chip/label logic on real games."""
     import rlcard
     from rlcard.agents.random_agent import RandomAgent
-    from decision_policy import AdaptivePolicyAgent
+    
     env = rlcard.make("leduc-holdem")
     checked = []
 

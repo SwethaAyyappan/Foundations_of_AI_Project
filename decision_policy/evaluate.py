@@ -26,8 +26,9 @@ Outputs (written to ../results/)
   fig3_strategy_switching.png  rolling payoff around strategy switches
   fig4_model_tracking.png      opponent-model estimates vs the opponent's real behaviour
 
-Run:  python evaluate.py                        (2000 hands x 5 seeds per matchup)
-      python evaluate.py --hands 500 --seeds 3  (quicker)
+Run from the project root:
+      python -m decision_policy.evaluate                        (2000 hands x 5 seeds per matchup)
+      python -m decision_policy.evaluate --hands 500 --seeds 3  (quicker)
 
 Opponent models (--model)
   bayes       : the team's Bayesian model (opponent_model/opponent_model.py) with
@@ -49,13 +50,12 @@ Policy (--policy), used by both agents so the comparison stays fair
               This is the default.
   simple    : the original one-step EV policy (decide() in decision_policy.py).
 
-  python evaluate.py --decay-sweep          also compares several decay values
-                                            (fig5_decay_sweep.png, decay_sweep.csv)
+  python -m decision_policy.evaluate --decay-sweep   also compares several decay values
+                                                     (fig5_decay_sweep.png, decay_sweep.csv)
 """
 import argparse
 import csv
 import os
-import sys
 import warnings
 from collections import Counter
 
@@ -65,16 +65,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import rlcard
 
-from decision_policy import AdaptivePolicyAgent, get_probs, label_actions
-from lookahead import decide_lookahead
-from opponents import (AggressiveAgent, CallingStation, CFRAgent, ConservativeAgent, ManiacAgent,
-                       RandomAgent, RandomProfileAgent, SwitchingAgent)
-from run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from opponent_model.opponent_model import OpponentModel  # noqa: E402
-from opponent_model.change_detection import ChangeDetectingModel  # noqa: E402
-from opponent_model.raise_honesty import RaiseHonesty, hand_level  # noqa: E402
+from decision_policy.decision_policy import AdaptivePolicyAgent, get_probs, label_actions
+from decision_policy.lookahead import decide_lookahead
+from decision_policy.opponents import (AggressiveAgent, CallingStation, CFRAgent, ConservativeAgent,
+                                       ManiacAgent, RandomAgent, RandomProfileAgent, SwitchingAgent)
+from decision_policy.run_games import FixedStrategyAgent, LegalityCheck, PlaceholderModel
+from opponent_model.opponent_model import OpponentModel
+from opponent_model.change_detection import ChangeDetectingModel
+from opponent_model.raise_honesty import RaiseHonesty, hand_level
 
 
 class GameLoopAdapter:

@@ -1,15 +1,15 @@
 """
 test_cfr.py - checks for the CFR+ trainer and the CFRAgent opponent.
 
-Run from the decision_policy folder:  python test_cfr.py
+Run from the project root:  python -m decision_policy.test_cfr
 """
 import itertools
 import json
 
-from decision_policy import DECK
-from opponents import CFR_FILE, CFRAgent, betting_history
-from test_decision_policy import all_decision_points
-from train_cfr import CFR, exploitability
+from decision_policy.decision_policy import DECK
+from decision_policy.opponents import CFR_FILE, CFRAgent, betting_history
+from decision_policy.test_decision_policy import all_decision_points
+from decision_policy.train_cfr import CFR, exploitability
 
 
 def test_training_reduces_exploitability():

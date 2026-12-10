@@ -16,8 +16,9 @@ To check how close to optimal the result is, we compute its EXPLOITABILITY:
 how many chips per hand a perfect opponent who knows the strategy could win
 against it on average. 0 = unexploitable.
 
-Run:  python train_cfr.py               (500 iterations, a few minutes)
-      python train_cfr.py 2000          (closer to optimal)
+Run from the project root:
+      python -m decision_policy.train_cfr          (500 iterations, a few minutes)
+      python -m decision_policy.train_cfr 2000     (closer to optimal)
 Writes cfr_strategy.json, used by CFRAgent in opponents.py.
 """
 import itertools
@@ -26,8 +27,8 @@ import os
 import sys
 import time
 
-from decision_policy import DECK, showdown
-from lookahead import apply, legal, next_round
+from decision_policy.decision_policy import DECK, showdown
+from decision_policy.lookahead import apply, next_round, legal
 
 SYMBOL = {"call": "c", "check": "k", "raise": "r", "fold": "f"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cfr_strategy.json")

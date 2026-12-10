@@ -156,18 +156,23 @@ _SYMBOL = {"call": "c", "check": "k", "raise": "r", "fold": "f"}
 
 def betting_history(action_record, me):
     """The betting so far as a string like 'crc/kr' ('/' = public card dealt), as in train_cfr.py."""
-    from lookahead import apply, next_round, legal         # imported here to keep this file light
-    sb = action_record[0][0] if action_record else me
+    # Relative import is required when this module is loaded as
+    # decision_policy.opponents from the project root.
+    from .lookahead import apply, next_round, legal
+
+    small_blind = action_record[0][0] if action_record else me
     chips = [0, 0]
-    chips[sb], chips[1 - sb] = 1, 2
-    state, history = (0, tuple(chips), tuple(chips), 0, 0, sb), ""
-    for pid, action in action_record:
+    chips[small_blind], chips[1 - small_blind] = 1, 2
+    state, history = (0, tuple(chips), tuple(chips), 0, 0, small_blind), ""
+
+    for player_id, action in action_record:
         action = str(action)
         rnd = state[0]
         history += _SYMBOL[action]
-        state, over = apply(state, action)
-        if over and rnd == 0:
+        state, round_over = apply(state, action)
+        if round_over and rnd == 0:
             state, history = next_round(state), history + "/"
+
     return history
 
 
@@ -186,14 +191,28 @@ class CFRAgent(ScriptedAgent):
         raw_obs = state["raw_obs"]
         legal = [str(a) for a in raw_obs["legal_actions"]]
         hand, public = raw_obs["hand"], raw_obs.get("public_card")
-        history = betting_history(state.get("action_record") or [], raw_obs["current_player"])
+        history = betting_history(
+            state.get("action_record") or [],
+            raw_obs["current_player"],
+        )
         key = f"{hand[1]}|{public[1] if public else '-'}|{history}"
-        probs = {a: p for a, p in self._strategy.get(key, {}).items() if a in legal}
+        probs = {
+            action: probability
+            for action, probability in self._strategy.get(key, {}).items()
+            if action in legal
+        }
         total = sum(probs.values())
-        if total <= 0:                                     # unseen situation: any legal action
+
+        if total <= 0:  # unseen situation: any legal action
             return str(self.rng.choice(legal))
-        acts = list(probs)
-        return str(self.rng.choice(acts, p=[probs[a] / total for a in acts]))
+
+        actions = list(probs)
+        return str(
+            self.rng.choice(
+                actions,
+                p=[probs[action] / total for action in actions],
+            )
+        )
 
     def act(self, raw_obs, legal):
         raise NotImplementedError("CFRAgent needs the action record; it overrides step()")

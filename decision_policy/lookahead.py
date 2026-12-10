@@ -33,12 +33,22 @@ The decision depends only on (cards, actions so far, rounded opponent
 estimates, range_trust), so results are cached: a steady opponent model gives
 a high cache hit rate and keeps the search fast.
 """
+
 from functools import lru_cache
 
-from decision_policy import DECK, RAISE_AMOUNT, get_probs, opp_strength, showdown, decide
+# Use a package-relative import. This module is normally imported as
+# decision_policy.lookahead from the project root.
+from .decision_policy import (
+    DECK,
+    RAISE_AMOUNT,
+    get_probs,
+    opp_strength,
+    showdown,
+    decide,
+)
 
 ACTIONS = ("call", "raise", "fold", "check")
-ROUND_DIGITS = 2                    # estimates are rounded to this many decimals for caching
+ROUND_DIGITS = 2  # estimates are rounded to this many decimals for caching
 
 
 # ---------------- betting rules (mirror rlcard/games/leducholdem) ----------------
@@ -54,193 +64,431 @@ def legal(raised, player, n_raises):
 
 
 def apply(state, action):
-    """state = (rnd, chips, raised, n_raises, counter, player). Returns (new_state, round_over)."""
-    rnd, chips, raised, n_raises, counter, p = state
+    """Apply an action.
+
+    state = (round, chips, raised, n_raises, counter, player).
+    Returns (new_state, round_over).
+    """
+    rnd, chips, raised, n_raises, counter, player = state
     chips, raised = list(chips), list(raised)
+
     if action == "call":
-        d = max(raised) - raised[p]
-        raised[p] += d
-        chips[p] += d
+        amount = max(raised) - raised[player]
+        raised[player] += amount
+        chips[player] += amount
         counter += 1
     elif action == "check":
         counter += 1
     elif action == "raise":
-        d = max(raised) - raised[p] + RAISE_AMOUNT[rnd]
-        raised[p] += d
-        chips[p] += d
+        amount = max(raised) - raised[player] + RAISE_AMOUNT[rnd]
+        raised[player] += amount
+        chips[player] += amount
         n_raises += 1
         counter = 1
-    new = (rnd, tuple(chips), tuple(raised), n_raises, counter, 1 - p)
-    return new, counter >= 2
+    elif action != "fold":
+        raise ValueError(f"Unknown action: {action}")
+
+    new_state = (
+        rnd,
+        tuple(chips),
+        tuple(raised),
+        n_raises,
+        counter,
+        1 - player,
+    )
+    return new_state, counter >= 2
 
 
 def next_round(state):
-    rnd, chips, raised, n_raises, counter, p = state
-    return (1, chips, (0, 0), 0, 0, p)        # the player after the last actor starts round 1
+    """Start round 1; the player after the last actor acts first."""
+    rnd, chips, raised, n_raises, counter, player = state
+    return (1, chips, (0, 0), 0, 0, player)
 
 
 # ---------------- opponent behaviour card by card ----------------
 def card_policy(base, probs, opp_legal, public, trust):
     """
-    base  : {card: weight} - every card the opponent could hold (NOT the narrowed range);
-    probs : {"fold", "passive", "raise"} for this context.
-    Returns {card: {action: prob}} over the opponent's legal actions.
+    Build an opponent action policy conditioned on its possible private card.
+
+    base:
+        {card: weight} for every card the opponent could hold (not the
+        already-narrowed belief range).
+    probs:
+        {"fold": p, "passive": p, "raise": p} for this context.
+    Returns:
+        {card: {legal_action: probability}}.
     """
-    p_fold = probs["fold"] if "fold" in opp_legal else 0.0
-    p_raise = probs["raise"] if "raise" in opp_legal else 0.0
-    total = p_fold + p_raise + probs["passive"]
-    p_fold, p_raise = p_fold / total, p_raise / total
+    if not base:
+        return {}
+
     passive = "call" if "call" in opp_legal else "check"
-    flat = {"raise": p_raise, "fold": p_fold, passive: 1 - p_fold - p_raise}
+
+    p_fold = probs.get("fold", 0.0) if "fold" in opp_legal else 0.0
+    p_raise = probs.get("raise", 0.0) if "raise" in opp_legal else 0.0
+    p_passive = probs.get("passive", 0.0)
+
+    total = p_fold + p_raise + p_passive
+    if total <= 0:
+        p_fold, p_raise, p_passive = 0.0, 0.0, 1.0
+    else:
+        p_fold /= total
+        p_raise /= total
+        p_passive /= total
+
+    flat = {
+        "raise": p_raise,
+        "fold": p_fold,
+        passive: p_passive,
+    }
 
     mass = sum(base.values())
-    out, top = {}, 0.0
+    if mass <= 0:
+        return {}
+
+    out = {}
+    top = 0.0
+
+    # Strongest cards occupy the first part of the [0, 1] interval.
     for card in sorted(base, key=lambda c: -opp_strength(c, public)):
         share = base[card] / mass
-        lo, hi = top, top + share                     # this card's slice of [0, 1], strongest first
+        if share <= 0:
+            continue
+
+        lo, hi = top, top + share
         top = hi
-        r = max(0.0, min(hi, p_raise) - lo)            # overlap with the raising slice [0, p_raise)
-        f = max(0.0, hi - max(lo, 1 - p_fold))         # overlap with the folding slice (1 - p_fold, 1]
-        ordered = {"raise": r / share, "fold": f / share}
-        ordered[passive] = max(0.0, 1 - ordered["raise"] - ordered["fold"])
-        out[card] = {a: trust * ordered[a] + (1 - trust) * flat[a] for a in flat if a in opp_legal}
+
+        # Strong hands raise; weakest hands fold.
+        raise_overlap = max(0.0, min(hi, p_raise) - lo)
+        fold_overlap = max(0.0, hi - max(lo, 1 - p_fold))
+
+        ordered = {
+            "raise": raise_overlap / share,
+            "fold": fold_overlap / share,
+        }
+        ordered[passive] = max(
+            0.0, 1.0 - ordered["raise"] - ordered["fold"]
+        )
+
+        out[card] = {
+            action: (
+                trust * ordered[action]
+                + (1.0 - trust) * flat[action]
+            )
+            for action in flat
+            if action in opp_legal
+        }
+
     return out
 
 
 def base_range(hand, public):
-    """Every card the opponent could hold, equally likely."""
-    return {c: 1.0 for c in DECK if c != hand and c != public}
+    """Return all cards the opponent could hold, equally likely."""
+    return {card: 1.0 for card in DECK if card != hand and card != public}
 
 
 def bayes(belief, policy, action):
-    new = {c: w * policy[c].get(action, 0.0) for c, w in belief.items()}
-    return {c: w for c, w in new.items() if w > 1e-12}
+    """Update an opponent-card belief after observing its action."""
+    new_belief = {
+        card: weight * policy.get(card, {}).get(action, 0.0)
+        for card, weight in belief.items()
+    }
+    return {
+        card: weight
+        for card, weight in new_belief.items()
+        if weight > 1e-12
+    }
 
 
 # ---------------- search ----------------
 class Search:
     def __init__(self, hand, public, me, est, trust):
-        self.hand, self.public, self.me, self.est, self.trust = hand, public, me, est, trust
+        self.hand = hand
+        self.public = public
+        self.me = me
+        self.est = est
+        self.trust = trust
 
     def value(self, state, belief, public):
         """Expected final chip result for us (chips won minus chips put in)."""
-        rnd, chips, raised, n_raises, counter, p = state
-        acts = legal(raised, p, n_raises)
-        if p == self.me:
-            if "check" in acts:
+        rnd, chips, raised, n_raises, counter, player = state
+        acts = legal(raised, player, n_raises)
+
+        if player == self.me:
+            if "check" in acts and "fold" in acts:
                 acts.remove("fold")
-            return max(self.after(state, a, belief, public) for a in acts)
-        facing = raised[p] < max(raised)
+            return max(
+                self.after(state, action, belief, public)
+                for action in acts
+            )
+
+        facing = raised[player] < max(raised)
         probs = get_probs(self.est, (rnd, facing))
-        pol = card_policy(base_range(self.hand, public), probs, acts, public if rnd == 1 else None,
-                          self.trust)
+        policy = card_policy(
+            base_range(self.hand, public),
+            probs,
+            acts,
+            public if rnd == 1 else None,
+            self.trust,
+        )
+
         mass = sum(belief.values())
-        total = 0.0
-        for a in acts:
-            new_belief = bayes(belief, pol, a)
-            p_a = sum(new_belief.values()) / mass
-            if p_a > 1e-9:
-                total += p_a * self.after(state, a, new_belief, public)
-        return total
+        if mass <= 0:
+            return 0.0
+
+        total_value = 0.0
+        for action in acts:
+            new_belief = bayes(belief, policy, action)
+            action_mass = sum(new_belief.values())
+            action_probability = action_mass / mass
+
+            if action_probability > 1e-9:
+                total_value += action_probability * self.after(
+                    state, action, new_belief, public
+                )
+
+        return total_value
 
     def after(self, state, action, belief, public):
-        rnd, chips, raised, n_raises, counter, p = state
-        me, opp = self.me, 1 - self.me
+        rnd, chips, raised, n_raises, counter, player = state
+        me, opponent = self.me, 1 - self.me
+
         if action == "fold":
-            return -chips[me] if p == me else chips[opp]
-        new, over = apply(state, action)
-        if not over:
-            return self.value(new, belief, public)
+            return -chips[me] if player == me else chips[opponent]
+
+        new_state, round_over = apply(state, action)
+
+        if not round_over:
+            return self.value(new_state, belief, public)
+
         if rnd == 0:
-            return self.deal(next_round(new), belief)
-        return self.end(new, belief, public)
+            return self.deal(next_round(new_state), belief)
+
+        return self.end(new_state, belief, public)
 
     def deal(self, state, belief):
-        """Average over the public card. A card can come only if neither player holds it."""
-        total = weight = 0.0
-        for pub in DECK:
-            if pub == self.hand:
+        """Average over public cards not held by either player."""
+        total_value = 0.0
+        total_weight = 0.0
+
+        for public_card in DECK:
+            if public_card == self.hand:
                 continue
-            new_belief = {c: w for c, w in belief.items() if c != pub}
-            w = sum(new_belief.values())
-            if w > 0:
-                total += w * self.value(state, new_belief, pub)
-                weight += w
-        return total / weight
+
+            new_belief = {
+                card: weight
+                for card, weight in belief.items()
+                if card != public_card
+            }
+            weight = sum(new_belief.values())
+
+            if weight > 0:
+                total_value += weight * self.value(
+                    state, new_belief, public_card
+                )
+                total_weight += weight
+
+        if total_weight <= 0:
+            return 0.0
+
+        return total_value / total_weight
 
     def end(self, state, belief, public):
         chips = state[1]
-        me, opp = self.me, 1 - self.me
+        me, opponent = self.me, 1 - self.me
         mass = sum(belief.values())
-        ev = 0.0
-        for card, w in belief.items():
-            res = showdown(self.hand, card, public)
-            ev += w / mass * (chips[opp] if res == 1.0 else -chips[me] if res == 0.0 else 0.0)
-        return ev
+
+        if mass <= 0:
+            return 0.0
+
+        expected_value = 0.0
+        for card, weight in belief.items():
+            result = showdown(self.hand, card, public)
+            payoff = (
+                chips[opponent]
+                if result == 1.0
+                else -chips[me]
+                if result == 0.0
+                else 0.0
+            )
+            expected_value += (weight / mass) * payoff
+
+        return expected_value
 
 
 def replay(record, me, hand, public, est, trust):
-    """Rebuild the betting state and the opponent's range from the actions so far."""
-    sb = record[0][0] if record else me
+    """Rebuild betting state and opponent range from actions already observed."""
+    small_blind = record[0][0] if record else me
+
     chips = [0, 0]
-    chips[sb], chips[1 - sb] = 1, 2
-    state = (0, tuple(chips), tuple(chips), 0, 0, sb)
-    seen = {hand} | ({public} if public else set())
-    belief = {c: 1.0 for c in DECK if c not in seen}
-    for pid, action in record:
-        rnd, chips_, raised, n_raises, counter, p = state
-        if pid != p or action not in legal(raised, p, n_raises):
-            return None, None                         # record does not match the rules
-        if pid != me:
-            facing = raised[p] < max(raised)
-            pol = card_policy(base_range(hand, public), get_probs(est, (rnd, facing)),
-                              legal(raised, p, n_raises), public if rnd == 1 else None, trust)
-            belief = bayes(belief, pol, action) or belief
+    chips[small_blind] = 1
+    chips[1 - small_blind] = 2
+
+    state = (0, tuple(chips), tuple(chips), 0, 0, small_blind)
+
+    seen_cards = {hand} | ({public} if public else set())
+    belief = {
+        card: 1.0
+        for card in DECK
+        if card not in seen_cards
+    }
+
+    for player_id, action in record:
+        rnd, chips_now, raised, n_raises, counter, player = state
+
+        if (
+            player_id != player
+            or action not in legal(raised, player, n_raises)
+        ):
+            return None, None
+
+        if player_id != me:
+            facing = raised[player] < max(raised)
+            opponent_policy = card_policy(
+                base_range(hand, public),
+                get_probs(est, (rnd, facing)),
+                legal(raised, player, n_raises),
+                public if rnd == 1 else None,
+                trust,
+            )
+            updated_belief = bayes(belief, opponent_policy, action)
+            if updated_belief:
+                belief = updated_belief
+
         if action == "fold":
             return None, None
-        state, over = apply(state, action)
-        if over and rnd == 0:
+
+        state, round_over = apply(state, action)
+        if round_over and rnd == 0:
             state = next_round(state)
+
     return state, belief
 
 
 def freeze(est):
-    """Rounded, hashable copy of the opponent estimates (for the cache)."""
+    """Return a rounded, hashable copy of opponent estimates for caching."""
     if not est:
         return None
-    ctx = est.get("by_context", {})
-    return tuple(sorted((k, tuple(sorted((a, round(float(v), ROUND_DIGITS)) for a, v in p.items())))
-                        for k, p in ctx.items()))
+
+    contexts = est.get("by_context", {})
+    overall = est.get("overall")
+
+    frozen_contexts = tuple(
+        sorted(
+            (
+                context,
+                tuple(
+                    sorted(
+                        (action, round(float(probability), ROUND_DIGITS))
+                        for action, probability in probabilities.items()
+                    )
+                ),
+            )
+            for context, probabilities in contexts.items()
+        )
+    )
+
+    frozen_overall = (
+        tuple(
+            sorted(
+                (action, round(float(probability), ROUND_DIGITS))
+                for action, probability in overall.items()
+            )
+        )
+        if overall
+        else None
+    )
+
+    return frozen_contexts, frozen_overall
 
 
 def thaw(frozen):
-    return None if frozen is None else {"by_context": {k: dict(v) for k, v in frozen}}
+    """Restore cached opponent estimates to the dictionary format."""
+    if frozen is None:
+        return None
+
+    frozen_contexts, frozen_overall = frozen
+
+    return {
+        "by_context": {
+            context: dict(probabilities)
+            for context, probabilities in frozen_contexts
+        },
+        "overall": (
+            dict(frozen_overall)
+            if frozen_overall is not None
+            else None
+        ),
+    }
 
 
 @lru_cache(maxsize=200_000)
 def _cached(hand, public, me, record, frozen_est, trust):
-    est = thaw(frozen_est)
-    state, belief = replay(list(record), me, hand, public, est, trust)
+    estimates = thaw(frozen_est)
+
+    state, belief = replay(
+        list(record), me, hand, public, estimates, trust
+    )
     if state is None:
         return None
-    search = Search(hand, public, me, est, trust)
-    rnd, chips, raised, n_raises, counter, p = state
-    acts = legal(raised, p, n_raises)
-    if "check" in acts:
-        acts.remove("fold")
-    return tuple((a, search.after(state, a, belief, public)) for a in acts)
+
+    search = Search(hand, public, me, estimates, trust)
+
+    rnd, chips, raised, n_raises, counter, player = state
+    actions = legal(raised, player, n_raises)
+
+    if "check" in actions and "fold" in actions:
+        actions.remove("fold")
+
+    return tuple(
+        (action, search.after(state, action, belief, public))
+        for action in actions
+    )
 
 
-def decide_lookahead(raw_obs, opp_estimates=None, action_record=None, range_trust=1.0):
-    """Same inputs and outputs as decision_policy.decide(); falls back to decide() if needed."""
-    hand, public = raw_obs["hand"], raw_obs.get("public_card")
+def decide_lookahead(
+    raw_obs,
+    opp_estimates=None,
+    action_record=None,
+    range_trust=1.0,
+):
+    """Same inputs and outputs as decision_policy.decide(); falls back if needed."""
+    hand = raw_obs["hand"]
+    public = raw_obs.get("public_card")
     me = raw_obs.get("current_player")
-    record = tuple((int(p), str(a)) for p, a in (action_record or []))
-    legal_now = [str(a) for a in raw_obs["legal_actions"]]
-    evs = None
+    record = tuple(
+        (int(player), str(action))
+        for player, action in (action_record or [])
+    )
+    legal_now = [str(action) for action in raw_obs["legal_actions"]]
+
+    expected_values = None
     if me is not None:
-        evs = _cached(hand, public, int(me), record, freeze(opp_estimates), round(float(range_trust), 2))
-    if not evs or any(a not in legal_now for a, _ in evs):
-        return decide(raw_obs, opp_estimates, action_record, range_trust=range_trust)
-    best = max(evs, key=lambda x: x[1])[0]
-    return best, {"ev": {a: round(v, 2) for a, v in evs}, "search": "lookahead"}
+        expected_values = _cached(
+            hand,
+            public,
+            int(me),
+            record,
+            freeze(opp_estimates),
+            round(float(range_trust), 2),
+        )
+
+    if (
+        not expected_values
+        or any(action not in legal_now for action, _ in expected_values)
+    ):
+        return decide(
+            raw_obs,
+            opp_estimates,
+            action_record,
+            range_trust=range_trust,
+        )
+
+    best_action = max(expected_values, key=lambda item: item[1])[0]
+
+    return best_action, {
+        "ev": {
+            action: round(value, 2)
+            for action, value in expected_values
+        },
+        "search": "lookahead",
+    }
