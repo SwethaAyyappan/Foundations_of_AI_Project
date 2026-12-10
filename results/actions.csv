@@ -18,4 +18,4 @@ aggressive->conservative,adaptive,9.8991,13.0588,33.4503,43.5917
 conservative->aggressive,fixed,11.6462,14.0955,43.9076,30.3506
 conservative->aggressive,adaptive,9.9672,12.9802,32.8134,44.2392
 periodic (every 250),fixed,11.7654,14.0486,43.8367,30.3493
-periodic (every 250),adaptive,9.6069,14.9774,32.0973,43.3183
+periodic (every 250),adaptive,9.6118,14.9842,32.0853,43.3187
