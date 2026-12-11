@@ -416,12 +416,14 @@ older showdowns fade slowly, so the model can follow a change of style.</p>""")
 
     # ---- the match so far ----
     with history_tab:
-        if len(running) > 1:
-            st.line_chart(pd.DataFrame({"your chips": running}, index=pd.RangeIndex(1, len(running) + 1,
-                                                                                    name="hand")),
+        if running:
+            # start from 0 chips before hand 1, so the first result shows as a step
+            chips_so_far = [0.0] + running
+            st.line_chart(pd.DataFrame({"your chips": chips_so_far},
+                                       index=pd.RangeIndex(0, len(chips_so_far), name="hand")),
                           height=170)
         else:
-            html('<p class="muted">Your chip graph appears after two hands.</p>')
+            html('<p class="muted">Your chip graph appears after the first hand.</p>')
         if match.history:
             rows = [{"#": h.number, "you": card_label(h.human_card),
                      "AI": card_label(h.ai_card) if h.showdown or peek else "hidden",

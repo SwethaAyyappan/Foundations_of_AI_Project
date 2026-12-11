@@ -59,7 +59,9 @@ def _svg(width, height, body):
 def svg_posterior_history(series, width=520, height=150):
     """
     series: [(label, color, means, los, his)] over hands 0..n (0 = the prior).
-    Lines are posterior means, shaded bands the credible intervals.
+    Lines are posterior means, shaded bands the credible intervals. Bands are drawn first,
+    faint with dashed edges, so overlapping intervals stay readable; lines are drawn on top
+    from widest to thinnest, so two equal estimates still show both colours.
     """
     left, right, top, bottom = 34, 8, 8, 22
     n = max(len(series[0][2]) - 1, 1)
@@ -76,12 +78,20 @@ def svg_posterior_history(series, width=520, height=150):
     for i in range(0, n + 1, step):
         body.append(f'<text x="{X(i):.1f}" y="{height - 6}" fill="#9aa4ae" font-size="11" '
                     f'text-anchor="middle">{i}</text>')
+    points = lambda values: " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(values))
     for _, color, means, los, his in series:
-        upper = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(his))
         lower = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in reversed(list(enumerate(los))))
-        body.append(f'<polygon points="{upper} {lower}" fill="{color}" fill-opacity="0.16"/>')
-        line = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(means))
-        body.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2.2"/>')
+        body.append(f'<polygon points="{points(his)} {lower}" fill="{color}" fill-opacity="0.07"/>')
+        for edge in (his, los):
+            body.append(f'<polyline points="{points(edge)}" fill="none" stroke="{color}" '
+                        f'stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4 3"/>')
+    widths = [7.0, 3.4, 1.6][:len(series)]
+    for (_, color, means, _, _), width_ in zip(series, widths):
+        body.append(f'<polyline points="{points(means)}" fill="none" stroke="{color}" '
+                    f'stroke-width="{width_}" stroke-linejoin="round" stroke-linecap="round"/>')
+        if n <= 30:
+            body.extend(f'<circle cx="{X(i):.1f}" cy="{Y(v):.1f}" r="{width_ / 2 + 1.2:.1f}" fill="{color}"/>'
+                        for i, v in enumerate(means))
     return _svg(width, height, "".join(body))
 
 
